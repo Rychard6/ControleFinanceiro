@@ -1,93 +1,534 @@
-import { Link } from 'react-router-dom'
-import { useAuth } from '@/app/providers/AuthProvider'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+  CircleDollarSign,
+  Pencil,
+  Plus,
+  ReceiptText,
+} from 'lucide-react'
+import { useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useOutletContext } from 'react-router-dom'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { toast } from 'sonner'
+import { Modal } from '@/components/ui/Modal'
+import { getCategoryIcon } from '@/features/categories/categoryIcons'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
+import { useTransactions } from '@/features/transactions/hooks/useTransactions'
+import { supabase } from '@/lib/supabase'
+import { formatCurrency, parseCurrencyToCents } from '@/utils/currency'
+import {
+  formatLocalDate,
+  formatMonthLabel,
+  getCurrentMonthKey,
+  getMonthRange,
+  shiftMonth,
+} from '@/utils/date'
+
+type AppOutletContext = {
+  openTransactionModal: () => void
+}
+
+type CategoryExpense = {
+  id: string
+  name: string
+  color: string
+  amount: number
+  percentage: number
+}
+
+const percentageFormatter = new Intl.NumberFormat('pt-BR', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+})
 
 export function DashboardPage() {
-  const { user } = useAuth()
+  const { openTransactionModal } = useOutletContext<AppOutletContext>()
   const householdQuery = useHousehold()
+  const [month, setMonth] = useState(getCurrentMonthKey)
+  const [adjustBalanceOpen, setAdjustBalanceOpen] = useState(false)
   const household = householdQuery.data
+  const householdId = household?.household.id
+  const primaryAccountId = householdQuery.primaryAccountId
+  const range = getMonthRange(month)
+  const chartRange = getMonthRange(shiftMonth(month, -5))
+  const transactionsQuery = useTransactions({ start: chartRange.start, end: range.end })
+  const recentQuery = useTransactions({ limit: 5 })
+  const balanceQuery = useQuery({
+    queryKey: ['account-balances', householdId, primaryAccountId],
+    enabled: Boolean(householdId && primaryAccountId),
+    queryFn: async () => {
+      if (!householdId || !primaryAccountId) {
+        throw new Error('Conta principal não encontrada.')
+      }
+      const { data, error } = await supabase
+        .from('account_balances')
+        .select('current_balance_cents, initial_balance_cents')
+        .eq('id', primaryAccountId)
+        .eq('household_id', householdId)
+        .maybeSingle()
+      if (error) throw error
+      return data
+    },
+  })
 
-  if (householdQuery.isPending) {
-    return <p className="page-status">Carregando seu ambiente…</p>
+  const transactions = transactionsQuery.data ?? []
+  const monthTransactions = useMemo(
+    () => transactions.filter((transaction) => transaction.occurred_on.startsWith(month)),
+    [month, transactions],
+  )
+  const paidTransactions = monthTransactions.filter((transaction) => transaction.status === 'paid')
+  const incomeCents = paidTransactions.reduce(
+    (total, transaction) =>
+      transaction.type === 'income' ? total + transaction.amount_cents : total,
+    0,
+  )
+  const expenseCents = paidTransactions.reduce(
+    (total, transaction) =>
+      transaction.type === 'expense' ? total + transaction.amount_cents : total,
+    0,
+  )
+  const netCents = incomeCents - expenseCents
+  const currentBalanceCents =
+    balanceQuery.data?.current_balance_cents ??
+    balanceQuery.data?.initial_balance_cents ??
+    0
+
+  const categoryExpenses = useMemo<CategoryExpense[]>(() => {
+    const totals = new Map<string, CategoryExpense>()
+    for (const transaction of paidTransactions) {
+      if (transaction.type !== 'expense') continue
+      const categoryId = transaction.category_id ?? 'uncategorized'
+      const category = totals.get(categoryId)
+      if (category) {
+        category.amount += transaction.amount_cents
+      } else {
+        totals.set(categoryId, {
+          id: categoryId,
+          name: transaction.categories?.name ?? 'Sem categoria',
+          color: transaction.categories?.color ?? '#78716c',
+          amount: transaction.amount_cents,
+          percentage: 0,
+        })
+      }
+    }
+
+    return [...totals.values()]
+      .sort((left, right) => right.amount - left.amount)
+      .map((category) => ({
+        ...category,
+        percentage: expenseCents ? category.amount / expenseCents : 0,
+      }))
+  }, [expenseCents, paidTransactions])
+
+  const monthKeys = useMemo(
+    () => Array.from({ length: 6 }, (_value, index) => shiftMonth(month, index - 5)),
+    [month],
+  )
+  const chartData = monthKeys.map((key) => {
+    const monthRows = transactions.filter(
+      (transaction) => transaction.status === 'paid' && transaction.occurred_on.startsWith(key),
+    )
+    return {
+      month: formatMonthLabel(key).replace(/\s+\d{4}$/, ''),
+      income: monthRows.reduce(
+        (total, transaction) =>
+          transaction.type === 'income' ? total + transaction.amount_cents : total,
+        0,
+      ),
+      expenses: monthRows.reduce(
+        (total, transaction) =>
+          transaction.type === 'expense' ? total + transaction.amount_cents : total,
+        0,
+      ),
+    }
+  })
+
+  if (
+    householdQuery.isPending ||
+    (Boolean(household) &&
+      (transactionsQuery.isPending || recentQuery.isPending || balanceQuery.isPending))
+  ) {
+    return <p className="page-status">Carregando o resumo financeiro…</p>
   }
-
-  if (householdQuery.error || !household) {
+  if (
+    householdQuery.error ||
+    !household ||
+    !primaryAccountId ||
+    transactionsQuery.error ||
+    recentQuery.error ||
+    balanceQuery.error
+  ) {
     return (
       <p className="page-status error-notice" role="alert">
-        Não foi possível carregar os dados do ambiente.
+        Não foi possível carregar o resumo financeiro.
       </p>
     )
   }
 
+  const recentTransactions = recentQuery.data ?? []
+  const savingsRate = incomeCents > 0 ? netCents / incomeCents : null
   const onlyOneMember = household.members.length === 1
 
   return (
-    <div className="page-stack">
-      <header className="page-heading">
-        <p className="eyebrow">Seu espaço compartilhado</p>
-        <h1>{household.household.name}</h1>
-        <p>Acompanhe quem faz parte deste ambiente financeiro.</p>
+    <div className="page-stack dashboard-page">
+      <header className="page-heading dashboard-heading">
+        <div>
+          <p className="eyebrow">{household.household.name}</p>
+          <h1>Resumo financeiro</h1>
+          <p>Entradas e despesas pagas na conta principal.</p>
+        </div>
+        <div className="dashboard-heading-actions">
+          <div className="month-selector" aria-label="Selecionar mês">
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="Mês anterior"
+              onClick={() => setMonth((current) => shiftMonth(current, -1))}
+            >
+              <ChevronLeft size={19} aria-hidden="true" />
+            </button>
+            <strong>{formatMonthLabel(month)}</strong>
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="Próximo mês"
+              onClick={() => setMonth((current) => shiftMonth(current, 1))}
+              disabled={month >= getCurrentMonthKey()}
+            >
+              <ChevronRight size={19} aria-hidden="true" />
+            </button>
+          </div>
+          {householdQuery.permissions.canCreateTransactions && (
+            <button
+              className="primary-button page-heading-action"
+              type="button"
+              onClick={openTransactionModal}
+            >
+              <Plus size={18} aria-hidden="true" />
+              Novo lançamento
+            </button>
+          )}
+        </div>
       </header>
 
-      {onlyOneMember && (
-        <section className="notice-card">
-          <div>
-            <h2>Convide seu par</h2>
-            <p>
-              Seu ambiente ainda tem apenas um participante. Envie um convite para
-              começar a organizar as finanças juntos.
-            </p>
-          </div>
-          <Link className="secondary-button button-link" to="/settings">
-            Configurar convite
-          </Link>
-        </section>
-      )}
-
-      <section className="content-card">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">Ambiente financeiro</p>
-            <h2>Participantes</h2>
-          </div>
-          <span className="count-badge">
-            {household.members.length} {household.members.length === 1 ? 'pessoa' : 'pessoas'}
+      <section className="dashboard-summary-grid" aria-label="Resumo do mês">
+        <article className="summary-card balance-card">
+          <span className="summary-card-icon"><CircleDollarSign size={19} /></span>
+          <span className="summary-card-label">Saldo Atual</span>
+          <strong>{formatCurrency(currentBalanceCents)}</strong>
+          {householdQuery.permissions.canManageBalance && (
+            <button
+              className="text-button summary-action"
+              type="button"
+              onClick={() => setAdjustBalanceOpen(true)}
+            >
+              <Pencil size={14} aria-hidden="true" />
+              Ajustar saldo inicial
+            </button>
+          )}
+        </article>
+        <article className="summary-card income-card">
+          <span className="summary-card-icon"><ArrowDownLeft size={19} /></span>
+          <span className="summary-card-label">Entradas do mês</span>
+          <strong>{formatCurrency(incomeCents)}</strong>
+          <span className="summary-card-caption">Valores pagos</span>
+        </article>
+        <article className="summary-card expense-card">
+          <span className="summary-card-icon"><ArrowUpRight size={19} /></span>
+          <span className="summary-card-label">Saídas do mês</span>
+          <strong>{formatCurrency(expenseCents)}</strong>
+          <span className="summary-card-caption">Valores pagos</span>
+        </article>
+        <article className={`summary-card net-card${netCents < 0 ? ' negative' : ''}`}>
+          <span className="summary-card-icon"><ReceiptText size={19} /></span>
+          <span className="summary-card-label">Balanço do mês</span>
+          <strong>{formatCurrency(netCents)}</strong>
+          <span className="summary-card-caption">
+            Economia: {savingsRate === null ? '—' : percentageFormatter.format(savingsRate)}
           </span>
-        </div>
+        </article>
+      </section>
 
-        <ul className="member-list">
-          {household.members.map((member) => (
-            <li className="member-row" key={member.user_id}>
-              <span className="member-avatar" aria-hidden="true">
-                {(member.profiles.display_name?.[0] ?? '?').toLocaleUpperCase('pt-BR')}
-              </span>
-              <div className="member-info">
-                <strong>{member.profiles.display_name ?? 'Nome não informado'}</strong>
-                <span>{member.role === 'admin' ? 'Administrador' : 'Membro'}</span>
+      <section className="dashboard-chart-grid">
+        <article className="content-card chart-card">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Despesas pagas</p>
+              <h2>Por categoria</h2>
+            </div>
+            <strong>{formatCurrency(expenseCents)}</strong>
+          </div>
+          {categoryExpenses.length ? (
+            <div className="category-chart-layout">
+              <div className="donut-chart">
+                <ResponsiveContainer width="100%" height={260}>
+                  <PieChart>
+                    <Pie
+                      data={categoryExpenses}
+                      dataKey="amount"
+                      nameKey="name"
+                      innerRadius="58%"
+                      outerRadius="88%"
+                      paddingAngle={2}
+                      stroke="none"
+                    >
+                      {categoryExpenses.map((category) => (
+                        <Cell key={category.id} fill={category.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value) => formatCurrency(Number(value ?? 0))}
+                      contentStyle={{ borderRadius: 12, borderColor: '#e7e5e4' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
               </div>
-              {member.user_id === user?.id && (
-                <span className="member-status">Você</span>
-              )}
-            </li>
-          ))}
-        </ul>
+              <ul className="category-chart-legend">
+                {categoryExpenses.map((category) => {
+                  const Icon = getCategoryIcon(
+                    monthTransactions.find((transaction) => transaction.category_id === category.id)
+                      ?.categories?.icon,
+                  )
+                  return (
+                    <li key={category.id}>
+                      <span className="chart-category-mark" style={{ color: category.color }}>
+                        <Icon size={16} aria-hidden="true" />
+                      </span>
+                      <span className="chart-category-name">{category.name}</span>
+                      <span className="chart-category-amount">{formatCurrency(category.amount)}</span>
+                      <span className="chart-category-percent">
+                        {percentageFormatter.format(category.percentage)}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ) : (
+            <div className="chart-empty-state">Nenhuma despesa paga neste mês.</div>
+          )}
+        </article>
+
+        <article className="content-card chart-card">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Últimos seis meses</p>
+              <h2>Entradas vs. saídas</h2>
+            </div>
+          </div>
+          <div className="bar-chart">
+            <ResponsiveContainer width="100%" height={290}>
+              <BarChart data={chartData} margin={{ top: 10, right: 4, left: 4, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e7e5e4" />
+                <XAxis dataKey="month" tickLine={false} axisLine={false} />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  width={70}
+                  tickFormatter={(value: number) => formatCompactCurrency(value)}
+                />
+                <Tooltip
+                  formatter={(value) => formatCurrency(Number(value ?? 0))}
+                  contentStyle={{ borderRadius: 12, borderColor: '#e7e5e4' }}
+                />
+                <Legend />
+                <Bar dataKey="income" name="Entradas" fill="#16a34a" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="expenses" name="Saídas" fill="#ef4444" radius={[5, 5, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </article>
       </section>
 
-      <section className="content-card dashboard-tip">
-        <span className="tip-icon" aria-hidden="true">
-          ✦
-        </span>
-        <div>
-          <h2>Um bom começo</h2>
-          <p>
-            Mantenha os dados do perfil e do ambiente atualizados em{' '}
-            <Link className="text-link" to="/settings">
-              Configurações
+      <section className="dashboard-lower-grid">
+        <article className="content-card recent-card">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Atividade recente</p>
+              <h2>Últimos lançamentos</h2>
+            </div>
+            <Link className="text-link" to="/transactions">Ver todos</Link>
+          </div>
+          {recentTransactions.length ? (
+            <ul className="recent-transaction-list">
+              {recentTransactions.map((transaction) => {
+                const isIncome = transaction.type === 'income'
+                const Icon = getCategoryIcon(transaction.categories?.icon)
+                return (
+                  <li className="recent-transaction-row" key={transaction.id}>
+                    <span
+                      className="recent-category-icon"
+                      style={{
+                        color: transaction.categories?.color ?? '#78716c',
+                        backgroundColor: transaction.categories
+                          ? `${transaction.categories.color}1A`
+                          : undefined,
+                      }}
+                    >
+                      <Icon size={18} aria-hidden="true" />
+                    </span>
+                    <span className="recent-transaction-description">
+                      <strong>{transaction.description || transaction.categories?.name || 'Lançamento'}</strong>
+                      <span>
+                        {formatLocalDate(transaction.occurred_on)} · {transaction.categories?.name ?? 'Sem categoria'}
+                      </span>
+                    </span>
+                    <strong className={isIncome ? 'income-value' : 'expense-value'}>
+                      {isIncome ? '+' : '−'}{formatCurrency(transaction.amount_cents)}
+                    </strong>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <div className="chart-empty-state">Nenhum lançamento registrado ainda.</div>
+          )}
+        </article>
+
+        <article className="content-card participants-card">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Ambiente financeiro</p>
+              <h2>Participantes do casal</h2>
+            </div>
+            <span className="count-badge">{household.members.length}/2</span>
+          </div>
+          <ul className="member-list compact-member-list">
+            {household.members.map((member) => (
+              <li className="member-row" key={member.user_id}>
+                <span className="member-avatar" aria-hidden="true">
+                  {(member.profiles.display_name?.[0] ?? '?').toLocaleUpperCase('pt-BR')}
+                </span>
+                <div className="member-info">
+                  <strong>{member.profiles.display_name ?? 'Nome não informado'}</strong>
+                  <span>{member.role === 'admin' ? 'Administrador' : 'Participante'}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {onlyOneMember && householdQuery.isAdmin && (
+            <Link className="secondary-button button-link participant-invite-link" to="/settings">
+              Convidar participante
             </Link>
-            .
-          </p>
-        </div>
+          )}
+          {onlyOneMember && !householdQuery.isAdmin && (
+            <p className="muted-text">Aguardando o administrador convidar outra pessoa.</p>
+          )}
+        </article>
       </section>
+
+      {adjustBalanceOpen && (
+        <InitialBalanceDialog
+          householdId={household.household.id}
+          accountId={primaryAccountId}
+          initialBalanceCents={balanceQuery.data?.initial_balance_cents ?? 0}
+          onClose={() => setAdjustBalanceOpen(false)}
+        />
+      )}
     </div>
   )
+}
+
+function InitialBalanceDialog({
+  householdId,
+  accountId,
+  initialBalanceCents,
+  onClose,
+}: {
+  householdId: string
+  accountId: string
+  initialBalanceCents: number
+  onClose: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [value, setValue] = useState(formatCurrency(initialBalanceCents))
+  const [errorMessage, setErrorMessage] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setErrorMessage('')
+
+    let cents: number
+    try {
+      cents = parseCurrencyToCents(value)
+    } catch {
+      setErrorMessage('Informe um valor inicial válido.')
+      return
+    }
+
+    setSaving(true)
+    try {
+      const { error } = await supabase
+        .from('accounts')
+        .update({ initial_balance_cents: cents })
+        .eq('id', accountId)
+        .eq('household_id', householdId)
+      if (error) throw error
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['account-balances'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ])
+      toast.success('Saldo inicial atualizado.')
+      onClose()
+    } catch {
+      setErrorMessage('Não foi possível atualizar o saldo inicial.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal title="Ajustar saldo inicial" onClose={onClose}>
+      <form className="modal-form" onSubmit={save} noValidate>
+        <p className="muted-text">
+          O saldo atual é calculado a partir deste valor e dos lançamentos pagos.
+        </p>
+        <label className="form-field">
+          <span>Saldo inicial</span>
+          <input
+            className="text-input"
+            autoFocus
+            inputMode="decimal"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </label>
+        {errorMessage && <p className="field-error" role="alert">{errorMessage}</p>}
+        <div className="modal-actions">
+          <button className="quiet-button" type="button" onClick={onClose}>Cancelar</button>
+          <button className="primary-button" type="submit" disabled={saving}>
+            {saving ? 'Salvando…' : 'Salvar saldo'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function formatCompactCurrency(cents: number) {
+  const reais = cents / 100
+  return new Intl.NumberFormat('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(reais)
 }

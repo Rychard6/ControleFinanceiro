@@ -1,15 +1,22 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Outlet, createBrowserRouter, useLocation } from 'react-router-dom'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { RegisterPage } from '@/features/auth/pages/RegisterPage'
-import { DashboardPage } from '@/features/dashboard/pages/DashboardPage'
+import { CategoriesPage } from '@/features/categories/pages/CategoriesPage'
 import { JoinPage } from '@/features/households/pages/JoinPage'
 import { SettingsPage } from '@/features/households/pages/SettingsPage'
 import { SetupPage } from '@/features/households/pages/SetupPage'
+import { TransactionsPage } from '@/features/transactions/pages/TransactionsPage'
 import { pendingInviteStorageKey } from '@/features/households/invites'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
+
+const DashboardPage = lazy(async () => {
+  const module = await import('@/features/dashboard/pages/DashboardPage')
+  return { default: module.DashboardPage }
+})
 
 function RouteLoading() {
   return (
@@ -136,7 +143,16 @@ export const router = createBrowserRouter([
           {
             element: <AppLayout />,
             children: [
-              { path: '/dashboard', element: <DashboardPage /> },
+              {
+                path: '/dashboard',
+                element: (
+                  <Suspense fallback={<RouteLoading />}>
+                    <DashboardPage />
+                  </Suspense>
+                ),
+              },
+              { path: '/transactions', element: <TransactionsPage /> },
+              { path: '/categories', element: <CategoriesPage /> },
               { path: '/settings', element: <SettingsPage /> },
             ],
           },

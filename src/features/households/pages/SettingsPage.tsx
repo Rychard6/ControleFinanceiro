@@ -24,6 +24,26 @@ const inviteSchema = z.object({
 type ProfileValues = z.infer<typeof profileSchema>
 type HouseholdValues = z.infer<typeof householdSchema>
 type InviteValues = z.infer<typeof inviteSchema>
+type HouseholdMember = Pick<
+  Tables<'household_members'>,
+  | 'user_id'
+  | 'can_create_transactions'
+  | 'can_edit_transactions'
+  | 'can_manage_categories'
+  | 'can_manage_balance'
+>
+type PermissionColumn =
+  | 'can_create_transactions'
+  | 'can_edit_transactions'
+  | 'can_manage_categories'
+  | 'can_manage_balance'
+
+const permissionOptions: Array<{ key: PermissionColumn; label: string }> = [
+  { key: 'can_create_transactions', label: 'Registrar lançamentos' },
+  { key: 'can_edit_transactions', label: 'Editar e excluir lançamentos' },
+  { key: 'can_manage_categories', label: 'Gerenciar categorias' },
+  { key: 'can_manage_balance', label: 'Ajustar saldo inicial' },
+]
 
 function inviteStatus(
   invite: Pick<Tables<'household_invites'>, 'accepted_at' | 'expires_at' | 'revoked_at'>,
@@ -42,7 +62,8 @@ export function SettingsPage() {
   const householdData = householdQuery.data
   const household = householdData?.household
   const currentMember = householdData?.members.find((member) => member.user_id === user?.id)
-  const isAdmin = currentMember?.role === 'admin'
+  const isAdmin = householdQuery.isAdmin
+  const invitedMember = householdData?.members.find((member) => member.role === 'member')
   const hasRoomForPartner = (householdData?.members.length ?? 0) < 2
 
   const profileForm = useForm<ProfileValues>({
@@ -176,6 +197,42 @@ export function SettingsPage() {
     },
   })
 
+  const updateMemberPermissions = useMutation({
+    mutationFn: async ({
+      member,
+      field,
+      enabled,
+    }: {
+      member: HouseholdMember
+      field: PermissionColumn
+      enabled: boolean
+    }) => {
+      if (!household) throw new Error('Ambiente não encontrado.')
+      const permissions = {
+        can_create_transactions: member.can_create_transactions,
+        can_edit_transactions: member.can_edit_transactions,
+        can_manage_categories: member.can_manage_categories,
+        can_manage_balance: member.can_manage_balance,
+        [field]: enabled,
+      }
+
+      const { error } = await supabase.rpc('update_member_permissions', {
+        p_household_id: household.id,
+        p_target_user_id: member.user_id,
+        p_can_create_transactions: permissions.can_create_transactions,
+        p_can_edit_transactions: permissions.can_edit_transactions,
+        p_can_manage_categories: permissions.can_manage_categories,
+        p_can_manage_balance: permissions.can_manage_balance,
+      })
+      if (error) throw error
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['household', user?.id] })
+      toast.success('Permissão atualizada.')
+    },
+    onError: () => toast.error('Não foi possível atualizar a permissão.'),
+  })
+
   const copyInviteLink = async () => {
     try {
       await navigator.clipboard.writeText(createdInviteLink)
@@ -270,6 +327,7 @@ export function SettingsPage() {
         )}
       </section>
 
+      {isAdmin && (
       <section className="content-card settings-card">
         <div className="section-heading">
           <div>
@@ -278,10 +336,11 @@ export function SettingsPage() {
             <p>
               {householdData.members.length} de 2 participantes no ambiente.
             </p>
+            <p>A pessoa convidada entra como participante; você poderá gerenciar as permissões dela aqui.</p>
           </div>
         </div>
 
-        {isAdmin && hasRoomForPartner && (
+        {hasRoomForPartner && (
           <form
             className="settings-form invite-form"
             onSubmit={inviteForm.handleSubmit((values) => createInvite.mutate(values))}
@@ -311,12 +370,7 @@ export function SettingsPage() {
           </form>
         )}
 
-        {!isAdmin && (
-          <p className="form-notice">
-            Apenas um administrador pode criar ou cancelar convites.
-          </p>
-        )}
-        {isAdmin && !hasRoomForPartner && (
+        {!hasRoomForPartner && (
           <p className="form-notice">
             O ambiente já possui dois participantes. Não é possível criar outro convite.
           </p>
@@ -340,8 +394,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        {isAdmin && (
-          <div className="invite-list-section">
+        <div className="invite-list-section">
             <h3>Convites existentes</h3>
             {invitesQuery.isPending ? (
               <p className="muted-text">Carregando convites…</p>
@@ -388,9 +441,41 @@ export function SettingsPage() {
             ) : (
               <p className="muted-text">Ainda não há convites para este ambiente.</p>
             )}
-          </div>
-        )}
+        </div>
       </section>
+      )}
+
+      {isAdmin && invitedMember && (
+        <section className="content-card settings-card permissions-card">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Acesso do participante</p>
+              <h2>Permissões de {invitedMember.profiles.display_name ?? 'participante'}</h2>
+              <p>Escolha quais ações essa pessoa pode realizar no ambiente.</p>
+            </div>
+          </div>
+          <div className="permission-list">
+            {permissionOptions.map(({ key, label }) => (
+              <label className="permission-row" key={key}>
+                <span>{label}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={invitedMember[key]}
+                  disabled={updateMemberPermissions.isPending}
+                  onChange={(event) =>
+                    updateMemberPermissions.mutate({
+                      member: invitedMember,
+                      field: key,
+                      enabled: event.currentTarget.checked,
+                    })
+                  }
+                />
+              </label>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }

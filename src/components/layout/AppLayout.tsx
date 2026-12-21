@@ -1,8 +1,18 @@
-import { useState } from 'react'
+import {
+  House,
+  LogOut,
+  Plus,
+  ReceiptText,
+  Settings,
+  Tags,
+} from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth } from '@/app/providers/AuthProvider'
 import { useTheme } from '@/app/providers/ThemeProvider'
+import { useHousehold } from '@/features/households/hooks/useHousehold'
+import { TransactionModal } from '@/features/transactions/components/TransactionModal'
+import { useState } from 'react'
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme()
@@ -21,33 +31,52 @@ function ThemeToggle() {
   )
 }
 
-function NavigationLinks({ onNavigate }: { onNavigate?: () => void }) {
+function NavigationLinks({
+  compact = false,
+}: {
+  compact?: boolean
+}) {
+  const items = [
+    { to: '/dashboard', label: 'Início', compactLabel: 'Início', Icon: House, end: true },
+    {
+      to: '/transactions',
+      label: 'Lançamentos',
+      compactLabel: 'Lançamentos',
+      Icon: ReceiptText,
+    },
+    { to: '/categories', label: 'Categorias', compactLabel: 'Categorias', Icon: Tags },
+    {
+      to: '/settings',
+      label: 'Configurações',
+      compactLabel: 'Config.',
+      Icon: Settings,
+    },
+  ]
+
   return (
-    <nav className="app-nav" aria-label="Navegação principal">
-      <NavLink
-        to="/dashboard"
-        onClick={onNavigate}
-        className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-      >
-        <span aria-hidden="true">⌂</span>
-        Início
-      </NavLink>
-      <NavLink
-        to="/settings"
-        onClick={onNavigate}
-        className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-      >
-        <span aria-hidden="true">⚙</span>
-        Configurações
-      </NavLink>
+    <nav className={`app-nav${compact ? ' compact-app-nav' : ''}`} aria-label="Navegação principal">
+      {items.map((item) => (
+        <span className="nav-item-slot" key={item.to}>
+          <NavLink
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+          >
+            <item.Icon size={18} aria-hidden="true" />
+            <span>{compact ? item.compactLabel : item.label}</span>
+          </NavLink>
+        </span>
+      ))}
     </nav>
   )
 }
 
 export function AppLayout() {
   const { user, signOut } = useAuth()
+  const household = useHousehold()
   const navigate = useNavigate()
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [transactionModalOpen, setTransactionModalOpen] = useState(false)
+  const canCreateTransactions = household.permissions.canCreateTransactions
 
   const handleSignOut = async () => {
     try {
@@ -59,6 +88,8 @@ export function AppLayout() {
     }
   }
 
+  const openTransactionModal = () => setTransactionModalOpen(true)
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -68,12 +99,18 @@ export function AppLayout() {
           </span>
           <span>Finanças a dois</span>
         </NavLink>
+        {canCreateTransactions && (
+          <button className="new-transaction-button" type="button" onClick={openTransactionModal}>
+            <Plus size={18} aria-hidden="true" />
+            Novo lançamento
+          </button>
+        )}
         <NavigationLinks />
         <div className="sidebar-bottom">
           <ThemeToggle />
           <div className="account-summary">{user?.email}</div>
           <button className="nav-link signout-button" type="button" onClick={handleSignOut}>
-            <span aria-hidden="true">↪</span>
+            <LogOut size={18} aria-hidden="true" />
             Sair
           </button>
         </div>
@@ -87,37 +124,40 @@ export function AppLayout() {
             </span>
             <span>Finanças a dois</span>
           </NavLink>
-          <ThemeToggle />
+          <div className="mobile-header-actions">
+            <ThemeToggle />
+            <button
+              className="mobile-signout-button"
+              type="button"
+              onClick={handleSignOut}
+              aria-label="Sair da conta"
+            >
+              <LogOut size={18} aria-hidden="true" />
+            </button>
+          </div>
         </header>
         <main className="route-content">
-          <Outlet />
+          <Outlet context={{ openTransactionModal }} />
         </main>
       </div>
 
       <div className="mobile-nav-wrap">
-        {mobileMenuOpen && (
-          <div className="mobile-account-menu">
-            <p>{user?.email}</p>
-            <button className="nav-link signout-button" type="button" onClick={handleSignOut}>
-              <span aria-hidden="true">↪</span>
-              Sair
-            </button>
-          </div>
-        )}
-        <div className="mobile-bottom-nav">
-          <NavigationLinks onNavigate={() => setMobileMenuOpen(false)} />
+        <NavigationLinks compact />
+        {canCreateTransactions && (
           <button
-            className={`mobile-account-button${mobileMenuOpen ? ' active' : ''}`}
+            className="mobile-new-transaction"
             type="button"
-            aria-label={mobileMenuOpen ? 'Fechar menu da conta' : 'Abrir menu da conta'}
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen((open) => !open)}
+            onClick={openTransactionModal}
+            aria-label="Novo lançamento"
           >
-            <span aria-hidden="true">⋯</span>
-            Conta
+            <Plus size={23} aria-hidden="true" />
           </button>
-        </div>
+        )}
       </div>
+
+      {transactionModalOpen && (
+        <TransactionModal onClose={() => setTransactionModalOpen(false)} />
+      )}
     </div>
   )
 }

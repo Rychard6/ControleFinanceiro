@@ -39,6 +39,116 @@ export type Database = {
   }
   public: {
     Tables: {
+      accounts: {
+        Row: {
+          counts_towards_free_cash: boolean
+          created_at: string
+          created_by: string
+          household_id: string
+          id: string
+          initial_balance_cents: number
+          is_archived: boolean
+          name: string
+          type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          counts_towards_free_cash?: boolean
+          created_at?: string
+          created_by?: string
+          household_id: string
+          id?: string
+          initial_balance_cents?: number
+          is_archived?: boolean
+          name: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          counts_towards_free_cash?: boolean
+          created_at?: string
+          created_by?: string
+          household_id?: string
+          id?: string
+          initial_balance_cents?: number
+          is_archived?: boolean
+          name?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounts_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "accounts_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      categories: {
+        Row: {
+          color: string
+          created_at: string
+          created_by: string
+          household_id: string
+          icon: string
+          id: string
+          is_archived: boolean
+          name: string
+          type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          color?: string
+          created_at?: string
+          created_by?: string
+          household_id: string
+          icon?: string
+          id?: string
+          is_archived?: boolean
+          name: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          created_by?: string
+          household_id?: string
+          icon?: string
+          id?: string
+          is_archived?: boolean
+          name?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "categories_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "categories_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       household_invites: {
         Row: {
           accepted_at: string | null
@@ -103,6 +213,10 @@ export type Database = {
       }
       household_members: {
         Row: {
+          can_create_transactions: boolean
+          can_edit_transactions: boolean
+          can_manage_balance: boolean
+          can_manage_categories: boolean
           household_id: string
           joined_at: string
           role: string
@@ -110,12 +224,20 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          can_create_transactions?: boolean
+          can_edit_transactions?: boolean
+          can_manage_balance?: boolean
+          can_manage_categories?: boolean
           household_id: string
           joined_at?: string
           role?: string
           user_id: string
         }
         Update: {
+          can_create_transactions?: boolean
+          can_edit_transactions?: boolean
+          can_manage_balance?: boolean
+          can_manage_categories?: boolean
           household_id?: string
           joined_at?: string
           role?: string
@@ -199,9 +321,215 @@ export type Database = {
         }
         Relationships: []
       }
+      transaction_splits: {
+        Row: {
+          created_at: string
+          household_id: string
+          id: string
+          share_cents: number
+          transaction_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          household_id: string
+          id?: string
+          share_cents: number
+          transaction_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          household_id?: string
+          id?: string
+          share_cents?: number
+          transaction_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transaction_splits_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transaction_splits_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: false
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transaction_splits_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      transactions: {
+        Row: {
+          account_id: string
+          amount_cents: number
+          category_id: string | null
+          created_at: string
+          created_by: string
+          description: string
+          destination_account_id: string | null
+          household_id: string
+          id: string
+          idempotency_key: string | null
+          occurred_on: string
+          ownership_type: string
+          paid_by: string
+          status: string
+          type: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_id: string
+          amount_cents: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string
+          description?: string
+          destination_account_id?: string | null
+          household_id: string
+          id?: string
+          idempotency_key?: string | null
+          occurred_on?: string
+          ownership_type?: string
+          paid_by?: string
+          status?: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          amount_cents?: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string
+          description?: string
+          destination_account_id?: string | null
+          household_id?: string
+          id?: string
+          idempotency_key?: string | null
+          occurred_on?: string
+          ownership_type?: string
+          paid_by?: string
+          status?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transactions_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "account_balances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_destination_account_id_fkey"
+            columns: ["destination_account_id"]
+            isOneToOne: false
+            referencedRelation: "account_balances"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_destination_account_id_fkey"
+            columns: ["destination_account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transactions_paid_by_fkey"
+            columns: ["paid_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
-      [_ in never]: never
+      account_balances: {
+        Row: {
+          counts_towards_free_cash: boolean | null
+          current_balance_cents: number | null
+          household_id: string | null
+          id: string | null
+          initial_balance_cents: number | null
+          is_archived: boolean | null
+          name: string | null
+          type: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          counts_towards_free_cash?: boolean | null
+          current_balance_cents?: never
+          household_id?: string | null
+          id?: string | null
+          initial_balance_cents?: number | null
+          is_archived?: boolean | null
+          name?: string | null
+          type?: string | null
+        }
+        Update: {
+          counts_towards_free_cash?: boolean | null
+          current_balance_cents?: never
+          household_id?: string | null
+          id?: string | null
+          initial_balance_cents?: number | null
+          is_archived?: boolean | null
+          name?: string | null
+          type?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "accounts_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       accept_household_invite: { Args: { p_token: string }; Returns: string }
@@ -209,6 +537,32 @@ export type Database = {
       create_household_invite: {
         Args: { p_email: string; p_household_id: string }
         Returns: string
+      }
+      create_transaction: {
+        Args: {
+          p_account_id: string
+          p_amount_cents: number
+          p_category_id?: string
+          p_description?: string
+          p_destination_account_id?: string
+          p_household_id: string
+          p_idempotency_key?: string
+          p_occurred_on?: string
+          p_ownership_type?: string
+          p_paid_by?: string
+          p_splits?: Json
+          p_status?: string
+          p_type: string
+        }
+        Returns: string
+      }
+      ensure_household_setup: {
+        Args: { p_household_id: string }
+        Returns: string
+      }
+      has_household_permission: {
+        Args: { p_household_id: string; p_permission: string }
+        Returns: boolean
       }
       is_household_admin: { Args: { p_household_id: string }; Returns: boolean }
       is_household_member: {
@@ -219,9 +573,24 @@ export type Database = {
         Args: { p_invite_id: string }
         Returns: undefined
       }
+      seed_default_categories: {
+        Args: { p_household_id: string }
+        Returns: undefined
+      }
       shares_household_with: {
         Args: { p_other_user_id: string }
         Returns: boolean
+      }
+      update_member_permissions: {
+        Args: {
+          p_can_create_transactions: boolean
+          p_can_edit_transactions: boolean
+          p_can_manage_balance: boolean
+          p_can_manage_categories: boolean
+          p_household_id: string
+          p_target_user_id: string
+        }
+        Returns: undefined
       }
     }
     Enums: {
