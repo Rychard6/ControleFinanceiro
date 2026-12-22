@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/Modal'
 import { getCategoryIcon } from '@/features/categories/categoryIcons'
 import { useCategories } from '@/features/categories/hooks/useCategories'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
+import type { WalletType } from '@/features/wallets/wallet'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, parseCurrencyToCents } from '@/utils/currency'
 import { getTodayLocalDate } from '@/utils/date'
@@ -46,6 +47,7 @@ export function TransactionModal({ initialDate, onClose }: TransactionModalProps
   const submitting = useRef(false)
   const [idempotencyKey] = useState(() => crypto.randomUUID())
   const [type, setType] = useState<TransactionType>('expense')
+  const [walletType, setWalletType] = useState<WalletType>('main')
   const [ownership, setOwnership] = useState<OwnershipType>('shared')
   const [status, setStatus] = useState<TransactionStatus>(() =>
     initialDate && initialDate > getTodayLocalDate() ? 'pending' : 'paid',
@@ -136,8 +138,9 @@ export function TransactionModal({ initialDate, onClose }: TransactionModalProps
       return
     }
 
-    const args: Database['public']['Functions']['create_transaction']['Args'] = {
+    const args: Database['public']['Functions']['create_wallet_transaction']['Args'] = {
       p_household_id: householdId,
+      p_wallet_type: walletType,
       p_type: type,
       p_amount_cents: amountCents,
       p_account_id: primaryAccountId,
@@ -153,7 +156,7 @@ export function TransactionModal({ initialDate, onClose }: TransactionModalProps
     submitting.current = true
     setIsSaving(true)
     try {
-      const { error } = await supabase.rpc('create_transaction', args)
+      const { error } = await supabase.rpc('create_wallet_transaction', args)
       if (error) throw error
 
       await Promise.all([
@@ -177,7 +180,7 @@ export function TransactionModal({ initialDate, onClose }: TransactionModalProps
   return (
     <Modal
       title="Novo lançamento"
-      description="Registre uma despesa ou entrada na conta principal."
+      description="Registre uma despesa ou entrada na carteira escolhida."
       onClose={onClose}
       size="wide"
     >
@@ -209,6 +212,20 @@ export function TransactionModal({ initialDate, onClose }: TransactionModalProps
               </button>
             ))}
           </div>
+
+          <label className="form-field">
+            <span>Carteira / origem</span>
+            <select
+              className="text-input"
+              value={walletType}
+              onChange={(event) =>
+                setWalletType(event.target.value === 'benefit' ? 'benefit' : 'main')
+              }
+            >
+              <option value="main">Conta / Salário</option>
+              <option value="benefit">Ticket (VA / VR)</option>
+            </select>
+          </label>
 
           <label className="form-field amount-field">
             <span>Valor</span>

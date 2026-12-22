@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { CircleDollarSign, PiggyBank, TrendingDown, TrendingUp } from 'lucide-react'
 import {
   Bar,
@@ -19,6 +20,9 @@ import { getCategoryIcon } from '@/features/categories/categoryIcons'
 import { useCategories } from '@/features/categories/hooks/useCategories'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { useRecurringItems } from '@/features/recurring/hooks/useRecurringItems'
+import { WalletSelector } from '@/features/wallets/WalletSelector'
+import { matchesWallet } from '@/features/wallets/wallet'
+import type { WalletFilter } from '@/features/wallets/wallet'
 import {
   getRecurringOccurrences,
   getRecurringTotalThroughMonth,
@@ -52,6 +56,7 @@ export function ProjectionPage() {
   const household = useHousehold()
   const categoriesQuery = useCategories()
   const recurringQuery = useRecurringItems()
+  const [walletFilter, setWalletFilter] = useState<WalletFilter>('main')
   const householdId = household.data?.household.id
   const primaryAccountId = household.primaryAccountId
   const currentMonth = getCurrentMonthKey()
@@ -61,6 +66,7 @@ export function ProjectionPage() {
   const transactionsQuery = useTransactions({
     start: getMonthRange(currentMonth).start,
     end: dateRange.start,
+    walletType: walletFilter === 'all' ? undefined : walletFilter,
   })
   const balanceQuery = useQuery({
     queryKey: ['account-balances', householdId, primaryAccountId],
@@ -71,7 +77,9 @@ export function ProjectionPage() {
       }
       const { data, error } = await supabase
         .from('account_balances')
-        .select('current_balance_cents, initial_balance_cents')
+        .select(
+          'current_balance_cents, initial_balance_cents, current_benefit_balance_cents, initial_benefit_balance_cents',
+        )
         .eq('id', primaryAccountId)
         .eq('household_id', householdId)
         .maybeSingle()
@@ -83,17 +91,29 @@ export function ProjectionPage() {
   const transactions = transactionsQuery.data ?? []
   const recurringItems = recurringQuery.data ?? []
   const months = Array.from({ length: 6 }, (_value, index) => shiftMonth(currentMonth, index))
-  const currentBalanceCents =
+  const mainBalanceCents =
     balanceQuery.data?.current_balance_cents ??
     balanceQuery.data?.initial_balance_cents ??
     0
+  const benefitBalanceCents =
+    balanceQuery.data?.current_benefit_balance_cents ??
+    balanceQuery.data?.initial_benefit_balance_cents ??
+    0
+  const currentBalanceCents =
+    walletFilter === 'benefit'
+      ? benefitBalanceCents
+      : walletFilter === 'all'
+        ? mainBalanceCents + benefitBalanceCents
+        : mainBalanceCents
   let projectedBalance = currentBalanceCents
 
   const monthData = months.map((month) => {
     const monthTransactions = transactions.filter((transaction) =>
-      transaction.occurred_on.startsWith(month),
+      transaction.occurred_on.startsWith(month) &&
+      matchesWallet(transaction.wallet_type, walletFilter),
     )
     const recurring = getRecurringOccurrences(recurringItems, month)
+      .filter((item) => matchesWallet(item.wallet_type, walletFilter))
     const projectedRecurring =
       month === currentMonth
         ? recurring.filter(
@@ -221,7 +241,7 @@ export function ProjectionPage() {
   const plannedExpenseTotal = monthData.reduce((total, item) => total + item.plannedExpense, 0)
   const reserveThisMonth = firstMonth?.reserve ?? 0
   const reserveAccumulated = getRecurringTotalThroughMonth(
-    recurringItems,
+    walletFilter === 'benefit' ? [] : recurringItems,
     'emergency_fund',
     endMonth,
   )
@@ -261,6 +281,12 @@ export function ProjectionPage() {
           Valores realizados e previstos, com receitas fixas, despesas recorrentes e aportes programados.
         </p>
       </header>
+
+      <WalletSelector
+        value={walletFilter}
+        onChange={setWalletFilter}
+        label="Filtrar gráficos e projeção por carteira"
+      />
 
       <section className="projection-summary-grid" aria-label="Indicadores dos próximos seis meses">
         <article className="summary-card income-card">

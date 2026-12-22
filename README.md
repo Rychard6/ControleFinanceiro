@@ -11,6 +11,8 @@ Em Authentication > URL Configuration no Supabase, permita a URL `/redefinir-sen
 Para aplicar migrations pendentes no projeto vinculado e regenerar as tipagens:
 
 ```powershell
-supabase db push
-supabase gen types typescript --linked --schema public | Set-Content -Encoding utf8 src/types/database.ts
+$projectRef = "SEU_PROJECT_REF"
+npx.cmd supabase link --project-ref $projectRef
+npx.cmd supabase db push --linked
+npx.cmd supabase gen types typescript --linked --schema public | Set-Content -Encoding utf8 src/types/database.ts
 ```

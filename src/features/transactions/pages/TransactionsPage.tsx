@@ -7,6 +7,7 @@ import { getCategoryIcon } from '@/features/categories/categoryIcons'
 import { useCategories } from '@/features/categories/hooks/useCategories'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { useTransactions } from '@/features/transactions/hooks/useTransactions'
+import { getWalletLabel } from '@/features/wallets/wallet'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency } from '@/utils/currency'
 import { formatLocalDate, formatMonthLabel, getCurrentMonthKey, getMonthRange, shiftMonth } from '@/utils/date'
@@ -129,7 +130,7 @@ export function TransactionsPage() {
     <div className="page-stack transactions-page">
       <header className="page-heading transactions-page-heading">
         <div>
-          <p className="eyebrow">Movimentações da conta principal</p>
+          <p className="eyebrow">Movimentações do ambiente</p>
           <h1>Lançamentos</h1>
           <p>Consulte e filtre as entradas e despesas do ambiente.</p>
         </div>
@@ -257,6 +258,9 @@ export function TransactionsPage() {
                       {transaction.categories?.name ?? 'Sem categoria'} ·{' '}
                       {formatLocalDate(transaction.occurred_on)} ·{' '}
                       {transaction.profiles?.display_name ?? 'Participante'}
+                      {transaction.wallet_type === 'benefit' && (
+                        <> · <span className="wallet-badge">{getWalletLabel('benefit')}</span></>
+                      )}
                     </span>
                   </div>
                   <span className={`transaction-status status-${transaction.status}`}>

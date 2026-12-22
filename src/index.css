@@ -105,6 +105,11 @@
   gap: 10px;
 }
 
+.recurring-wallet-note {
+  align-self: center;
+  margin: 0;
+}
+
 .recurring-form-actions .primary-button {
   width: auto;
   min-width: 200px;
@@ -878,6 +883,67 @@ input:focus-visible {
   font-size: 0.77rem;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.wallet-filter {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 4px;
+  border: 1px solid #e7e5e4;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.wallet-filter-option {
+  min-height: 42px;
+  padding: 8px 13px;
+  border: 0;
+  border-radius: 9px;
+  color: #57534e;
+  background: transparent;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.wallet-filter-option.active {
+  color: #fff;
+  background: #6d28d9;
+}
+
+.dark .wallet-filter {
+  border-color: #57534e;
+  background: #292524;
+}
+
+.dark .wallet-filter-option {
+  color: #d6d3d1;
+}
+
+.dark .wallet-filter-option.active {
+  color: #fff;
+  background: #7c3aed;
+}
+
+.wallet-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #0f766e;
+  background: #ccfbf1;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.dark .wallet-badge {
+  color: #99f6e4;
+  background: #134e4a;
 }
 
 .member-list,
@@ -2203,7 +2269,7 @@ input:focus-visible {
 
 .dashboard-summary-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
 

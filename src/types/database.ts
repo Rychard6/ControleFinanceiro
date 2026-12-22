@@ -47,6 +47,7 @@ export type Database = {
           household_id: string
           id: string
           initial_balance_cents: number
+          initial_benefit_balance_cents: number
           is_archived: boolean
           name: string
           type: string
@@ -60,6 +61,7 @@ export type Database = {
           household_id: string
           id?: string
           initial_balance_cents?: number
+          initial_benefit_balance_cents?: number
           is_archived?: boolean
           name: string
           type: string
@@ -72,6 +74,7 @@ export type Database = {
           household_id?: string
           id?: string
           initial_balance_cents?: number
+          initial_benefit_balance_cents?: number
           is_archived?: boolean
           name?: string
           type?: string
@@ -337,6 +340,7 @@ export type Database = {
           series_id: string
           starts_on: string
           updated_at: string
+          wallet_type: string
         }
         ComputedFields: never
         Insert: {
@@ -354,6 +358,7 @@ export type Database = {
           series_id?: string
           starts_on: string
           updated_at?: string
+          wallet_type?: string
         }
         Update: {
           amount_cents?: number
@@ -370,6 +375,7 @@ export type Database = {
           series_id?: string
           starts_on?: string
           updated_at?: string
+          wallet_type?: string
         }
         Relationships: [
           {
@@ -463,6 +469,7 @@ export type Database = {
           status: string
           type: string
           updated_at: string
+          wallet_type: string
         }
         ComputedFields: never
         Insert: {
@@ -482,6 +489,7 @@ export type Database = {
           status?: string
           type: string
           updated_at?: string
+          wallet_type?: string
         }
         Update: {
           account_id?: string
@@ -500,6 +508,7 @@ export type Database = {
           status?: string
           type?: string
           updated_at?: string
+          wallet_type?: string
         }
         Relationships: [
           {
@@ -566,9 +575,11 @@ export type Database = {
         Row: {
           counts_towards_free_cash: boolean | null
           current_balance_cents: number | null
+          current_benefit_balance_cents: number | null
           household_id: string | null
           id: string | null
           initial_balance_cents: number | null
+          initial_benefit_balance_cents: number | null
           is_archived: boolean | null
           name: string | null
           type: string | null
@@ -577,9 +588,11 @@ export type Database = {
         Insert: {
           counts_towards_free_cash?: boolean | null
           current_balance_cents?: never
+          current_benefit_balance_cents?: never
           household_id?: string | null
           id?: string | null
           initial_balance_cents?: number | null
+          initial_benefit_balance_cents?: number | null
           is_archived?: boolean | null
           name?: string | null
           type?: string | null
@@ -587,9 +600,11 @@ export type Database = {
         Update: {
           counts_towards_free_cash?: boolean | null
           current_balance_cents?: never
+          current_benefit_balance_cents?: never
           household_id?: string | null
           id?: string | null
           initial_balance_cents?: number | null
+          initial_benefit_balance_cents?: number | null
           is_archived?: boolean | null
           name?: string | null
           type?: string | null
@@ -630,6 +645,25 @@ export type Database = {
         }
         Returns: string
       }
+      create_wallet_transaction: {
+        Args: {
+          p_account_id: string
+          p_amount_cents: number
+          p_category_id?: string
+          p_description?: string
+          p_destination_account_id?: string
+          p_household_id: string
+          p_idempotency_key?: string
+          p_occurred_on?: string
+          p_ownership_type?: string
+          p_paid_by?: string
+          p_splits?: Json
+          p_status?: string
+          p_type: string
+          p_wallet_type: string
+        }
+        Returns: string
+      }
       ensure_household_setup: {
         Args: { p_household_id: string }
         Returns: string
@@ -650,14 +684,29 @@ export type Database = {
       save_recurring_item: {
         Args: {
           p_amount_cents: number
-          p_category_id: string | null
+          p_category_id: string
           p_description: string
           p_due_day: number
-          p_duration_months: number | null
+          p_duration_months: number
           p_effective_month: string
           p_household_id: string
-          p_item_id: string | null
+          p_item_id: string
           p_kind: string
+        }
+        Returns: string
+      }
+      save_wallet_recurring_item: {
+        Args: {
+          p_amount_cents: number
+          p_category_id: string
+          p_description: string
+          p_due_day: number
+          p_duration_months: number
+          p_effective_month: string
+          p_household_id: string
+          p_item_id: string
+          p_kind: string
+          p_wallet_type: string
         }
         Returns: string
       }

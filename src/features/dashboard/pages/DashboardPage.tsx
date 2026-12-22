@@ -37,6 +37,9 @@ import {
   getRecurringTotalThroughMonth,
 } from '@/features/recurring/recurrence'
 import { useTransactions } from '@/features/transactions/hooks/useTransactions'
+import { WalletSelector } from '@/features/wallets/WalletSelector'
+import { getWalletLabel, matchesWallet } from '@/features/wallets/wallet'
+import type { WalletFilter } from '@/features/wallets/wallet'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, parseCurrencyToCents } from '@/utils/currency'
 import {
@@ -72,6 +75,7 @@ export function DashboardPage() {
   const categoriesQuery = useCategories()
   const recurringQuery = useRecurringItems()
   const [month, setMonth] = useState(getCurrentMonthKey)
+  const [walletFilter, setWalletFilter] = useState<WalletFilter>('main')
   const [adjustBalanceOpen, setAdjustBalanceOpen] = useState(false)
   const household = householdQuery.data
   const householdId = household?.household.id
@@ -83,7 +87,10 @@ export function DashboardPage() {
     month >= currentMonth ? currentMonth : shiftMonth(month, -5)
   const transactionRange = getMonthRange(transactionStartMonth)
   const transactionsQuery = useTransactions({ start: transactionRange.start, end: range.end })
-  const recentQuery = useTransactions({ limit: 5 })
+  const recentQuery = useTransactions({
+    limit: 5,
+    walletType: walletFilter === 'all' ? undefined : walletFilter,
+  })
   const balanceQuery = useQuery({
     queryKey: ['account-balances', householdId, primaryAccountId],
     enabled: Boolean(householdId && primaryAccountId),
@@ -93,7 +100,9 @@ export function DashboardPage() {
       }
       const { data, error } = await supabase
         .from('account_balances')
-        .select('current_balance_cents, initial_balance_cents')
+        .select(
+          'current_balance_cents, initial_balance_cents, current_benefit_balance_cents, initial_benefit_balance_cents',
+        )
         .eq('id', primaryAccountId)
         .eq('household_id', householdId)
         .maybeSingle()
@@ -104,8 +113,13 @@ export function DashboardPage() {
 
   const transactions = transactionsQuery.data ?? []
   const monthTransactions = useMemo(
-    () => transactions.filter((transaction) => transaction.occurred_on.startsWith(month)),
-    [month, transactions],
+    () =>
+      transactions.filter(
+        (transaction) =>
+          transaction.occurred_on.startsWith(month) &&
+          matchesWallet(transaction.wallet_type, walletFilter),
+      ),
+    [month, transactions, walletFilter],
   )
   const paidTransactions = monthTransactions.filter((transaction) => transaction.status === 'paid')
   const pendingTransactions = monthTransactions.filter((transaction) => transaction.status === 'pending')
@@ -125,9 +139,11 @@ export function DashboardPage() {
       ? []
       : month === currentMonth
         ? monthRecurringItems.filter(
-            (item) => item.kind === 'emergency_fund' || item.due_on >= today,
+            (item) =>
+              matchesWallet(item.wallet_type, walletFilter) &&
+              (item.kind === 'emergency_fund' || item.due_on >= today),
           )
-        : monthRecurringItems
+        : monthRecurringItems.filter((item) => matchesWallet(item.wallet_type, walletFilter))
   const incomePlannedCents =
     pendingTransactions.reduce(
       (total, transaction) =>
@@ -156,10 +172,20 @@ export function DashboardPage() {
   const incomeCents = incomeRealizedCents + incomePlannedCents
   const expenseCents = expenseRealizedCents + expensePlannedCents
   const netCents = incomeRealizedCents - expenseRealizedCents
-  const currentBalanceCents =
+  const mainBalanceCents =
     balanceQuery.data?.current_balance_cents ??
     balanceQuery.data?.initial_balance_cents ??
     0
+  const benefitBalanceCents =
+    balanceQuery.data?.current_benefit_balance_cents ??
+    balanceQuery.data?.initial_benefit_balance_cents ??
+    0
+  const currentBalanceCents =
+    walletFilter === 'benefit'
+      ? benefitBalanceCents
+      : walletFilter === 'all'
+        ? mainBalanceCents + benefitBalanceCents
+        : mainBalanceCents
   const projectionMonthKeys =
     month >= currentMonth
       ? Array.from(
@@ -170,11 +196,14 @@ export function DashboardPage() {
   const projectedFlowCents = projectionMonthKeys.reduce((total, key) => {
     const plannedTransactions = transactions.filter(
       (transaction) =>
-        transaction.occurred_on.startsWith(key) && transaction.status === 'pending',
+        transaction.occurred_on.startsWith(key) &&
+        transaction.status === 'pending' &&
+        matchesWallet(transaction.wallet_type, walletFilter),
     )
     const recurringItems = getRecurringOccurrences(recurringQuery.data ?? [], key).filter(
       (item) =>
-        key !== currentMonth || item.kind === 'emergency_fund' || item.due_on >= today,
+        matchesWallet(item.wallet_type, walletFilter) &&
+        (key !== currentMonth || item.kind === 'emergency_fund' || item.due_on >= today),
     )
     const transactionFlow = plannedTransactions.reduce(
       (sum, transaction) =>
@@ -197,7 +226,7 @@ export function DashboardPage() {
   const projectedBalanceCents =
     month >= currentMonth ? currentBalanceCents + projectedFlowCents : netCents
   const reserveAccumulatedCents = getRecurringTotalThroughMonth(
-    recurringQuery.data ?? [],
+    walletFilter === 'benefit' ? [] : recurringQuery.data ?? [],
     'emergency_fund',
     month,
   )
@@ -260,9 +289,12 @@ export function DashboardPage() {
   )
   const chartData = monthKeys.map((key) => {
     const monthRows = transactions.filter(
-      (transaction) => transaction.occurred_on.startsWith(key),
+      (transaction) =>
+        transaction.occurred_on.startsWith(key) &&
+        matchesWallet(transaction.wallet_type, walletFilter),
     )
     const recurringItems = getRecurringOccurrences(recurringQuery.data ?? [], key)
+      .filter((item) => matchesWallet(item.wallet_type, walletFilter))
     return {
       month: formatMonthLabel(key).replace(/\s+\d{4}$/, ''),
       income: monthRows.reduce(
@@ -316,6 +348,12 @@ export function DashboardPage() {
 
   const recentTransactions = recentQuery.data ?? []
   const onlyOneMember = household.members.length === 1
+  const balanceCardLabel =
+    walletFilter === 'benefit'
+      ? 'Saldo do Ticket (VA/VR)'
+      : walletFilter === 'all'
+        ? 'Saldo total'
+        : 'Saldo Atual'
 
   return (
     <div className="page-stack dashboard-page">
@@ -364,10 +402,16 @@ export function DashboardPage() {
         </div>
       </header>
 
+      <WalletSelector
+        value={walletFilter}
+        onChange={setWalletFilter}
+        label="Filtrar resumo financeiro por carteira"
+      />
+
       <section className="dashboard-summary-grid" aria-label="Resumo do mês">
         <article className="summary-card balance-card">
           <span className="summary-card-icon"><CircleDollarSign size={19} /></span>
-          <span className="summary-card-label">Saldo Atual</span>
+          <span className="summary-card-label">{balanceCardLabel}</span>
           <strong>{formatCurrency(currentBalanceCents)}</strong>
           {householdQuery.permissions.canManageBalance && (
             <button
@@ -376,7 +420,7 @@ export function DashboardPage() {
               onClick={() => setAdjustBalanceOpen(true)}
             >
               <Pencil size={14} aria-hidden="true" />
-              Ajustar saldo inicial
+              Ajustar saldos iniciais
             </button>
           )}
         </article>
@@ -396,14 +440,16 @@ export function DashboardPage() {
             {formatCurrency(expenseRealizedCents)} realizado · {formatCurrency(expensePlannedCents)} previsto
           </span>
         </article>
-        <article className="summary-card reserve-card">
-          <span className="summary-card-icon"><CircleDollarSign size={19} /></span>
-          <span className="summary-card-label">Reserva de emergência</span>
-          <strong>{formatCurrency(reserveMonthCents)}</strong>
-          <span className="summary-card-caption">
-            Aporte no mês · {formatCurrency(reserveAccumulatedCents)} programado no total
-          </span>
-        </article>
+        {walletFilter !== 'benefit' && (
+          <article className="summary-card reserve-card">
+            <span className="summary-card-icon"><CircleDollarSign size={19} /></span>
+            <span className="summary-card-label">Reserva de emergência</span>
+            <strong>{formatCurrency(reserveMonthCents)}</strong>
+            <span className="summary-card-caption">
+              Aporte no mês · {formatCurrency(reserveAccumulatedCents)} programado no total
+            </span>
+          </article>
+        )}
         <article className={`summary-card net-card${projectedBalanceCents < 0 ? ' negative' : ''}`}>
           <span className="summary-card-icon"><ReceiptText size={19} /></span>
           <span className="summary-card-label">
@@ -416,6 +462,14 @@ export function DashboardPage() {
               : `Saldo atual + previsões até ${formatMonthLabel(month)}`}
           </span>
         </article>
+        {walletFilter !== 'benefit' && (
+          <article className="summary-card benefit-card">
+            <span className="summary-card-icon"><CircleDollarSign size={19} /></span>
+            <span className="summary-card-label">Saldo do Ticket (VA/VR)</span>
+            <strong>{formatCurrency(benefitBalanceCents)}</strong>
+            <span className="summary-card-caption">Benefício separado do dinheiro livre</span>
+          </article>
+        )}
       </section>
 
       <section className="dashboard-chart-grid">
@@ -546,6 +600,9 @@ export function DashboardPage() {
                       <strong>{transaction.description || transaction.categories?.name || 'Lançamento'}</strong>
                       <span>
                         {formatLocalDate(transaction.occurred_on)} · {transaction.categories?.name ?? 'Sem categoria'}
+                        {transaction.wallet_type === 'benefit' && (
+                          <> · <span className="wallet-badge">{getWalletLabel('benefit')}</span></>
+                        )}
                       </span>
                     </span>
                     <strong className={isIncome ? 'income-value' : 'expense-value'}>
@@ -597,6 +654,7 @@ export function DashboardPage() {
           householdId={household.household.id}
           accountId={primaryAccountId}
           initialBalanceCents={balanceQuery.data?.initial_balance_cents ?? 0}
+          initialBenefitBalanceCents={balanceQuery.data?.initial_benefit_balance_cents ?? 0}
           onClose={() => setAdjustBalanceOpen(false)}
         />
       )}
@@ -608,15 +666,18 @@ function InitialBalanceDialog({
   householdId,
   accountId,
   initialBalanceCents,
+  initialBenefitBalanceCents,
   onClose,
 }: {
   householdId: string
   accountId: string
   initialBalanceCents: number
+  initialBenefitBalanceCents: number
   onClose: () => void
 }) {
   const queryClient = useQueryClient()
-  const [value, setValue] = useState(formatCurrency(initialBalanceCents))
+  const [mainValue, setMainValue] = useState(formatCurrency(initialBalanceCents))
+  const [benefitValue, setBenefitValue] = useState(formatCurrency(initialBenefitBalanceCents))
   const [errorMessage, setErrorMessage] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -624,11 +685,13 @@ function InitialBalanceDialog({
     event.preventDefault()
     setErrorMessage('')
 
-    let cents: number
+    let mainCents: number
+    let benefitCents: number
     try {
-      cents = parseCurrencyToCents(value)
+      mainCents = parseCurrencyToCents(mainValue)
+      benefitCents = parseCurrencyToCents(benefitValue)
     } catch {
-      setErrorMessage('Informe um valor inicial válido.')
+      setErrorMessage('Informe valores iniciais válidos.')
       return
     }
 
@@ -636,7 +699,10 @@ function InitialBalanceDialog({
     try {
       const { error } = await supabase
         .from('accounts')
-        .update({ initial_balance_cents: cents })
+        .update({
+          initial_balance_cents: mainCents,
+          initial_benefit_balance_cents: benefitCents,
+        })
         .eq('id', accountId)
         .eq('household_id', householdId)
       if (error) throw error
@@ -645,7 +711,7 @@ function InitialBalanceDialog({
         queryClient.invalidateQueries({ queryKey: ['account-balances'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
       ])
-      toast.success('Saldo inicial atualizado.')
+      toast.success('Saldos iniciais atualizados.')
       onClose()
     } catch {
       setErrorMessage('Não foi possível atualizar o saldo inicial.')
@@ -655,26 +721,35 @@ function InitialBalanceDialog({
   }
 
   return (
-    <Modal title="Ajustar saldo inicial" onClose={onClose}>
+    <Modal title="Ajustar saldos iniciais" onClose={onClose}>
       <form className="modal-form" onSubmit={save} noValidate>
         <p className="muted-text">
-          O saldo atual é calculado a partir deste valor e dos lançamentos pagos.
+          Os saldos atuais são calculados separadamente a partir destes valores e dos lançamentos pagos.
         </p>
         <label className="form-field">
-          <span>Saldo inicial</span>
+          <span>Saldo inicial da Conta / Salário</span>
           <input
             className="text-input"
             autoFocus
             inputMode="decimal"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
+            value={mainValue}
+            onChange={(event) => setMainValue(event.target.value)}
+          />
+        </label>
+        <label className="form-field">
+          <span>Saldo inicial do Ticket (VA/VR)</span>
+          <input
+            className="text-input"
+            inputMode="decimal"
+            value={benefitValue}
+            onChange={(event) => setBenefitValue(event.target.value)}
           />
         </label>
         {errorMessage && <p className="field-error" role="alert">{errorMessage}</p>}
         <div className="modal-actions">
           <button className="quiet-button" type="button" onClick={onClose}>Cancelar</button>
           <button className="primary-button" type="submit" disabled={saving}>
-            {saving ? 'Salvando…' : 'Salvar saldo'}
+            {saving ? 'Salvando…' : 'Salvar saldos'}
           </button>
         </div>
       </form>

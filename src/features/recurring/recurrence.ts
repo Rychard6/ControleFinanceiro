@@ -1,9 +1,11 @@
 import type { Tables } from '@/types/database'
 import { shiftMonth } from '@/utils/date'
+import type { WalletType } from '@/features/wallets/wallet'
 
 export type RecurringKind = 'income' | 'expense' | 'emergency_fund'
-export type RecurringItem = Omit<Tables<'recurring_items'>, 'kind'> & {
+export type RecurringItem = Omit<Tables<'recurring_items'>, 'kind' | 'wallet_type'> & {
   kind: RecurringKind
+  wallet_type: WalletType
 }
 
 export type RecurringOccurrence = RecurringItem & {
@@ -13,6 +15,11 @@ export type RecurringOccurrence = RecurringItem & {
 export function parseRecurringKind(kind: string): RecurringKind {
   if (kind === 'income' || kind === 'expense' || kind === 'emergency_fund') return kind
   throw new TypeError('O banco retornou um tipo de recorrência inválido.')
+}
+
+export function parseRecurringWalletType(walletType: string): WalletType {
+  if (walletType === 'main' || walletType === 'benefit') return walletType
+  throw new TypeError('O banco retornou uma carteira recorrente inválida.')
 }
 
 export function getRecurringItemEndMonth(item: RecurringItem) {

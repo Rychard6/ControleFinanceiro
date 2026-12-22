@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
-import { parseRecurringKind } from '@/features/recurring/recurrence'
+import { parseRecurringKind, parseRecurringWalletType } from '@/features/recurring/recurrence'
 import { supabase } from '@/lib/supabase'
 
 export function useRecurringItems() {
@@ -23,6 +23,7 @@ export function useRecurringItems() {
       return data.map((item) => ({
         ...item,
         kind: parseRecurringKind(item.kind),
+        wallet_type: parseRecurringWalletType(item.wallet_type),
       }))
     },
   })

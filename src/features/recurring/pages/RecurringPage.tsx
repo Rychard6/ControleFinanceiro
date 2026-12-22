@@ -10,12 +10,15 @@ import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { useRecurringItems } from '@/features/recurring/hooks/useRecurringItems'
 import type { RecurringItem, RecurringKind } from '@/features/recurring/recurrence'
 import { getRecurringItemEndMonth } from '@/features/recurring/recurrence'
+import { getWalletLabel } from '@/features/wallets/wallet'
+import type { WalletType } from '@/features/wallets/wallet'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, parseCurrencyToCents } from '@/utils/currency'
 import { formatMonthLabel, getCurrentMonthKey } from '@/utils/date'
 
 type FormValues = {
   kind: RecurringKind
+  walletType: WalletType
   description: string
   amount: string
   categoryId: string
@@ -27,6 +30,7 @@ type FormValues = {
 function createEmptyForm(month: string): FormValues {
   return {
     kind: 'expense',
+    walletType: 'main',
     description: '',
     amount: '',
     categoryId: '',
@@ -90,6 +94,7 @@ export function RecurringPage() {
     setEditingItem(item)
     setForm({
       kind: item.kind,
+      walletType: item.wallet_type,
       description: item.description,
       amount: formatCurrency(item.amount_cents),
       categoryId: item.category_id ?? '',
@@ -159,7 +164,7 @@ export function RecurringPage() {
 
     setIsSaving(true)
     try {
-      const { error } = await supabase.rpc('save_recurring_item', {
+      const { error } = await supabase.rpc('save_wallet_recurring_item', {
         p_household_id: householdId,
         p_item_id: editingItem?.id ?? null,
         p_effective_month: `${form.effectiveMonth}-01`,
@@ -169,6 +174,7 @@ export function RecurringPage() {
         p_category_id: isReserve ? null : form.categoryId,
         p_due_day: dueDay,
         p_duration_months: durationMonths,
+        p_wallet_type: form.walletType,
       })
       if (error) throw error
 
@@ -284,7 +290,12 @@ export function RecurringPage() {
                     return
                   }
                   const kind: RecurringKind = value
-                  setForm((current) => ({ ...current, kind, categoryId: '' }))
+                  setForm((current) => ({
+                    ...current,
+                    kind,
+                    categoryId: '',
+                    walletType: kind === 'emergency_fund' ? 'main' : current.walletType,
+                  }))
                 }}
               >
                 <option value="expense">Despesa fixa</option>
@@ -315,6 +326,25 @@ export function RecurringPage() {
                 />
               </div>
             </label>
+            {form.kind === 'emergency_fund' ? (
+              <p className="muted-text recurring-wallet-note">
+                Reserva de emergência vinculada à Conta / Salário.
+              </p>
+            ) : (
+              <label className="form-field">
+                <span>Carteira / origem</span>
+                <select
+                  className="text-input"
+                  value={form.walletType}
+                  onChange={(event) =>
+                    updateForm('walletType', event.target.value === 'benefit' ? 'benefit' : 'main')
+                  }
+                >
+                  <option value="main">Conta / Salário</option>
+                  <option value="benefit">Ticket (VA / VR)</option>
+                </select>
+              </label>
+            )}
             {form.kind !== 'emergency_fund' && (
               <label className="form-field">
                 <span>Categoria</span>
@@ -414,6 +444,7 @@ export function RecurringPage() {
                     <div className="recurring-item-title">
                       <strong>{item.description}</strong>
                       <span className={`recurring-kind-label ${kindClass}`}>{getKindLabel(item.kind)}</span>
+                      <span className="wallet-badge">{getWalletLabel(item.wallet_type)}</span>
                     </div>
                     <span className="recurring-item-meta">
                       {category?.name ?? (isReserve ? 'Aporte separado da despesa' : 'Categoria')}
