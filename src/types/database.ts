@@ -650,13 +650,13 @@ export type Database = {
       save_recurring_item: {
         Args: {
           p_amount_cents: number
-          p_category_id: string
+          p_category_id: string | null
           p_description: string
           p_due_day: number
-          p_duration_months: number
+          p_duration_months: number | null
           p_effective_month: string
           p_household_id: string
-          p_item_id: string
+          p_item_id: string | null
           p_kind: string
         }
         Returns: string
