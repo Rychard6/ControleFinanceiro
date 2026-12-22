@@ -1,0 +1,29 @@
+import { useQuery } from '@tanstack/react-query'
+import { useHousehold } from '@/features/households/hooks/useHousehold'
+import { parseRecurringKind } from '@/features/recurring/recurrence'
+import { supabase } from '@/lib/supabase'
+
+export function useRecurringItems() {
+  const household = useHousehold()
+  const householdId = household.data?.household.id
+
+  return useQuery({
+    queryKey: ['recurring-items', householdId],
+    enabled: Boolean(householdId),
+    queryFn: async () => {
+      if (!householdId) throw new Error('Ambiente não encontrado.')
+
+      const { data, error } = await supabase
+        .from('recurring_items')
+        .select('*')
+        .eq('household_id', householdId)
+        .order('starts_on')
+
+      if (error) throw error
+      return data.map((item) => ({
+        ...item,
+        kind: parseRecurringKind(item.kind),
+      }))
+    },
+  })
+}

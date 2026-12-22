@@ -7,7 +7,7 @@ import { AuthLayout } from '@/components/layout/AuthLayout'
 import { supabase } from '@/lib/supabase'
 
 const forgotPasswordSchema = z.object({
-  email: z.string().trim().email('Informe um e-mail válido.'),
+  email: z.string().trim().toLowerCase().email('Informe um e-mail válido.'),
 })
 
 type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>
@@ -24,7 +24,7 @@ export function ForgotPasswordPage() {
   const onSubmit = async ({ email }: ForgotPasswordValues) => {
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/login`,
+        redirectTo: `${window.location.origin}/redefinir-senha`,
       })
 
       if (error) {

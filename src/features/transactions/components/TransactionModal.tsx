@@ -34,10 +34,11 @@ const transactionTabs: Array<{
 ]
 
 type TransactionModalProps = {
+  initialDate?: string
   onClose: () => void
 }
 
-export function TransactionModal({ onClose }: TransactionModalProps) {
+export function TransactionModal({ initialDate, onClose }: TransactionModalProps) {
   const { user } = useAuth()
   const householdQuery = useHousehold()
   const categoriesQuery = useCategories()
@@ -46,14 +47,16 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
   const [idempotencyKey] = useState(() => crypto.randomUUID())
   const [type, setType] = useState<TransactionType>('expense')
   const [ownership, setOwnership] = useState<OwnershipType>('shared')
-  const [status, setStatus] = useState<TransactionStatus>('paid')
+  const [status, setStatus] = useState<TransactionStatus>(() =>
+    initialDate && initialDate > getTodayLocalDate() ? 'pending' : 'paid',
+  )
   const [paidBy, setPaidBy] = useState(user?.id ?? '')
   const [isSaving, setIsSaving] = useState(false)
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [amount, setAmount] = useState('')
   const [categoryId, setCategoryId] = useState('')
-  const [occurredOn, setOccurredOn] = useState(getTodayLocalDate)
+  const [occurredOn, setOccurredOn] = useState(initialDate ?? getTodayLocalDate)
   const [description, setDescription] = useState('')
   const canCreateTransactions = householdQuery.permissions.canCreateTransactions
   const canManageCategories = householdQuery.permissions.canManageCategories
@@ -73,6 +76,10 @@ export function TransactionModal({ onClose }: TransactionModalProps) {
       setCategoryId(categories[0].id)
     }
   }, [categories, categoryId])
+
+  useEffect(() => {
+    if (occurredOn > getTodayLocalDate()) setStatus('pending')
+  }, [occurredOn])
 
   useEffect(() => {
     if (user && members.some((member) => member.user_id === user.id) && !paidBy) {

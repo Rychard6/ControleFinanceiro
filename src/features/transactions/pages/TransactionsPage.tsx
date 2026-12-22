@@ -12,7 +12,7 @@ import { formatCurrency } from '@/utils/currency'
 import { formatLocalDate, formatMonthLabel, getCurrentMonthKey, getMonthRange, shiftMonth } from '@/utils/date'
 
 type AppOutletContext = {
-  openTransactionModal: () => void
+  openTransactionModal: (initialDate?: string) => void
 }
 
 type TypeFilter = 'all' | 'expense' | 'income'
@@ -137,7 +137,9 @@ export function TransactionsPage() {
           <button
             className="primary-button page-heading-action"
             type="button"
-            onClick={openTransactionModal}
+            onClick={() =>
+              openTransactionModal(month === getCurrentMonthKey() ? undefined : range.start)
+            }
           >
             <Plus size={18} aria-hidden="true" />
             Novo lançamento
@@ -162,15 +164,17 @@ export function TransactionsPage() {
               type="button"
               aria-label="Próximo mês"
               onClick={() => setMonth((current) => shiftMonth(current, 1))}
-              disabled={month >= getCurrentMonthKey()}
             >
               <ChevronRight size={19} aria-hidden="true" />
             </button>
           </div>
-          <span className="count-badge">
-            {visibleTransactions.length}{' '}
-            {visibleTransactions.length === 1 ? 'lançamento' : 'lançamentos'}
-          </span>
+          <div className="ledger-toolbar-info">
+            {month > getCurrentMonthKey() && <span className="count-badge">Visão prevista</span>}
+            <span className="count-badge">
+              {visibleTransactions.length}{' '}
+              {visibleTransactions.length === 1 ? 'lançamento' : 'lançamentos'}
+            </span>
+          </div>
         </div>
 
         <div className="transaction-filters">
@@ -302,7 +306,13 @@ export function TransactionsPage() {
             <h2>Nenhum lançamento encontrado</h2>
             <p>Ajuste os filtros ou registre uma nova entrada ou despesa.</p>
             {householdQuery.permissions.canCreateTransactions && (
-              <button className="secondary-button" type="button" onClick={openTransactionModal}>
+              <button
+                className="secondary-button"
+                type="button"
+                onClick={() =>
+                  openTransactionModal(month === getCurrentMonthKey() ? undefined : range.start)
+                }
+              >
                 <Plus size={17} aria-hidden="true" />
                 Novo lançamento
               </button>

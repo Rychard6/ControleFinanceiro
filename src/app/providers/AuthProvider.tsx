@@ -15,7 +15,9 @@ type AuthContextValue = {
   user: User | null
   loading: boolean
   error: Error | null
+  isPasswordRecovery: boolean
   signOut: () => Promise<void>
+  finishPasswordRecovery: () => void
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
@@ -25,6 +27,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<Error | null>(null)
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(() => {
+    const url = new URL(window.location.href)
+    const hashParams = new URLSearchParams(url.hash.slice(1))
+    return (
+      url.searchParams.get('type') === 'recovery' ||
+      hashParams.get('type') === 'recovery'
+    )
+  })
 
   useEffect(() => {
     let active = true
@@ -32,12 +42,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange((event, nextSession) => {
       authEventReceived = true
       if (!active) return
 
       setSession(nextSession)
       setUser(nextSession?.user ?? null)
+      if (event === 'PASSWORD_RECOVERY') setIsPasswordRecovery(true)
+      if (event === 'SIGNED_OUT') setIsPasswordRecovery(false)
       setLoading(false)
       setError(null)
     })
@@ -68,9 +80,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (signOutError) throw signOutError
   }, [])
 
+  const finishPasswordRecovery = useCallback(() => {
+    setIsPasswordRecovery(false)
+  }, [])
+
   const value = useMemo(
-    () => ({ session, user, loading, error, signOut }),
-    [session, user, loading, error, signOut],
+    () => ({
+      session,
+      user,
+      loading,
+      error,
+      isPasswordRecovery,
+      signOut,
+      finishPasswordRecovery,
+    }),
+    [session, user, loading, error, isPasswordRecovery, signOut, finishPasswordRecovery],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

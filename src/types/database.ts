@@ -321,6 +321,80 @@ export type Database = {
         }
         Relationships: []
       }
+      recurring_items: {
+        Row: {
+          amount_cents: number
+          category_id: string | null
+          created_at: string
+          created_by: string
+          description: string
+          due_day: number
+          duration_months: number | null
+          ends_on: string | null
+          household_id: string
+          id: string
+          kind: string
+          series_id: string
+          starts_on: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string
+          description: string
+          due_day: number
+          duration_months?: number | null
+          ends_on?: string | null
+          household_id: string
+          id?: string
+          kind: string
+          series_id?: string
+          starts_on: string
+          updated_at?: string
+        }
+        Update: {
+          amount_cents?: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string
+          description?: string
+          due_day?: number
+          duration_months?: number | null
+          ends_on?: string | null
+          household_id?: string
+          id?: string
+          kind?: string
+          series_id?: string
+          starts_on?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_items_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_items_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_items_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       transaction_splits: {
         Row: {
           created_at: string
@@ -573,6 +647,20 @@ export type Database = {
         Args: { p_invite_id: string }
         Returns: undefined
       }
+      save_recurring_item: {
+        Args: {
+          p_amount_cents: number
+          p_category_id: string
+          p_description: string
+          p_due_day: number
+          p_duration_months: number
+          p_effective_month: string
+          p_household_id: string
+          p_item_id: string
+          p_kind: string
+        }
+        Returns: string
+      }
       seed_default_categories: {
         Args: { p_household_id: string }
         Returns: undefined
@@ -580,6 +668,10 @@ export type Database = {
       shares_household_with: {
         Args: { p_other_user_id: string }
         Returns: boolean
+      }
+      stop_recurring_item: {
+        Args: { p_effective_month: string; p_item_id: string }
+        Returns: undefined
       }
       update_member_permissions: {
         Args: {

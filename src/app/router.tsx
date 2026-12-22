@@ -5,6 +5,7 @@ import { AppLayout } from '@/components/layout/AppLayout'
 import { ForgotPasswordPage } from '@/features/auth/pages/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/pages/LoginPage'
 import { RegisterPage } from '@/features/auth/pages/RegisterPage'
+import { ResetPasswordPage } from '@/features/auth/pages/ResetPasswordPage'
 import { CategoriesPage } from '@/features/categories/pages/CategoriesPage'
 import { JoinPage } from '@/features/households/pages/JoinPage'
 import { SettingsPage } from '@/features/households/pages/SettingsPage'
@@ -16,6 +17,16 @@ import { useHousehold } from '@/features/households/hooks/useHousehold'
 const DashboardPage = lazy(async () => {
   const module = await import('@/features/dashboard/pages/DashboardPage')
   return { default: module.DashboardPage }
+})
+
+const RecurringPage = lazy(async () => {
+  const module = await import('@/features/recurring/pages/RecurringPage')
+  return { default: module.RecurringPage }
+})
+
+const ProjectionPage = lazy(async () => {
+  const module = await import('@/features/projection/pages/ProjectionPage')
+  return { default: module.ProjectionPage }
 })
 
 function RouteLoading() {
@@ -48,7 +59,14 @@ function getSafeReturnTo(state: unknown) {
     typeof returnTo !== 'string' ||
     !returnTo.startsWith('/') ||
     returnTo.startsWith('//') ||
-    ['/login', '/register', '/forgot-password', '/join', '/setup'].includes(returnTo)
+    [
+      '/login',
+      '/register',
+      '/forgot-password',
+      '/redefinir-senha',
+      '/join',
+      '/setup',
+    ].includes(returnTo)
   ) {
     return null
   }
@@ -56,9 +74,10 @@ function getSafeReturnTo(state: unknown) {
 }
 
 function RootRedirect() {
-  const { user, loading } = useAuth()
+  const { user, loading, isPasswordRecovery } = useAuth()
   const household = useHousehold()
 
+  if (isPasswordRecovery) return <Navigate to="/redefinir-senha" replace />
   if (loading || (user && household.isPending)) return <RouteLoading />
   if (!user) return <Navigate to="/login" replace />
   if (household.error) return <RouteError onRetry={() => void household.refetch()} />
@@ -69,10 +88,11 @@ function RootRedirect() {
 }
 
 function PublicOnlyRoute() {
-  const { user, loading } = useAuth()
+  const { user, loading, isPasswordRecovery } = useAuth()
   const household = useHousehold()
   const location = useLocation()
 
+  if (isPasswordRecovery) return <Navigate to="/redefinir-senha" replace />
   if (!user) return loading ? <RouteLoading /> : <Outlet />
   if (sessionStorage.getItem(pendingInviteStorageKey)) {
     return <Navigate to="/join" replace />
@@ -89,9 +109,10 @@ function PublicOnlyRoute() {
 }
 
 function RequireAuth() {
-  const { user, loading } = useAuth()
+  const { user, loading, isPasswordRecovery } = useAuth()
   const location = useLocation()
 
+  if (isPasswordRecovery) return <Navigate to="/redefinir-senha" replace />
   if (loading) return <RouteLoading />
   if (!user) {
     return (
@@ -125,6 +146,10 @@ function HouseholdRoute() {
 
 export const router = createBrowserRouter([
   {
+    path: '/redefinir-senha',
+    element: <ResetPasswordPage />,
+  },
+  {
     element: <PublicOnlyRoute />,
     children: [
       { path: '/login', element: <LoginPage /> },
@@ -152,6 +177,22 @@ export const router = createBrowserRouter([
                 ),
               },
               { path: '/transactions', element: <TransactionsPage /> },
+              {
+                path: '/recurring',
+                element: (
+                  <Suspense fallback={<RouteLoading />}>
+                    <RecurringPage />
+                  </Suspense>
+                ),
+              },
+              {
+                path: '/projection',
+                element: (
+                  <Suspense fallback={<RouteLoading />}>
+                    <ProjectionPage />
+                  </Suspense>
+                ),
+              },
               { path: '/categories', element: <CategoriesPage /> },
               { path: '/settings', element: <SettingsPage /> },
             ],

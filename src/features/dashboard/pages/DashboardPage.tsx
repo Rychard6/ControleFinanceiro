@@ -28,7 +28,14 @@ import {
 import { toast } from 'sonner'
 import { Modal } from '@/components/ui/Modal'
 import { getCategoryIcon } from '@/features/categories/categoryIcons'
+import { useCategories } from '@/features/categories/hooks/useCategories'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
+import { useRecurringItems } from '@/features/recurring/hooks/useRecurringItems'
+import {
+  getMonthDistance,
+  getRecurringOccurrences,
+  getRecurringTotalThroughMonth,
+} from '@/features/recurring/recurrence'
 import { useTransactions } from '@/features/transactions/hooks/useTransactions'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, parseCurrencyToCents } from '@/utils/currency'
@@ -36,18 +43,20 @@ import {
   formatLocalDate,
   formatMonthLabel,
   getCurrentMonthKey,
+  getTodayLocalDate,
   getMonthRange,
   shiftMonth,
 } from '@/utils/date'
 
 type AppOutletContext = {
-  openTransactionModal: () => void
+  openTransactionModal: (initialDate?: string) => void
 }
 
 type CategoryExpense = {
   id: string
   name: string
   color: string
+  icon: string
   amount: number
   percentage: number
 }
@@ -60,14 +69,20 @@ const percentageFormatter = new Intl.NumberFormat('pt-BR', {
 export function DashboardPage() {
   const { openTransactionModal } = useOutletContext<AppOutletContext>()
   const householdQuery = useHousehold()
+  const categoriesQuery = useCategories()
+  const recurringQuery = useRecurringItems()
   const [month, setMonth] = useState(getCurrentMonthKey)
   const [adjustBalanceOpen, setAdjustBalanceOpen] = useState(false)
   const household = householdQuery.data
   const householdId = household?.household.id
   const primaryAccountId = householdQuery.primaryAccountId
+  const currentMonth = getCurrentMonthKey()
+  const today = getTodayLocalDate()
   const range = getMonthRange(month)
-  const chartRange = getMonthRange(shiftMonth(month, -5))
-  const transactionsQuery = useTransactions({ start: chartRange.start, end: range.end })
+  const transactionStartMonth =
+    month >= currentMonth ? currentMonth : shiftMonth(month, -5)
+  const transactionRange = getMonthRange(transactionStartMonth)
+  const transactionsQuery = useTransactions({ start: transactionRange.start, end: range.end })
   const recentQuery = useTransactions({ limit: 5 })
   const balanceQuery = useQuery({
     queryKey: ['account-balances', householdId, primaryAccountId],
@@ -93,25 +108,104 @@ export function DashboardPage() {
     [month, transactions],
   )
   const paidTransactions = monthTransactions.filter((transaction) => transaction.status === 'paid')
-  const incomeCents = paidTransactions.reduce(
+  const pendingTransactions = monthTransactions.filter((transaction) => transaction.status === 'pending')
+  const incomeRealizedCents = paidTransactions.reduce(
     (total, transaction) =>
       transaction.type === 'income' ? total + transaction.amount_cents : total,
     0,
   )
-  const expenseCents = paidTransactions.reduce(
+  const expenseRealizedCents = paidTransactions.reduce(
     (total, transaction) =>
       transaction.type === 'expense' ? total + transaction.amount_cents : total,
     0,
   )
-  const netCents = incomeCents - expenseCents
+  const monthRecurringItems = getRecurringOccurrences(recurringQuery.data ?? [], month)
+  const plannedMonthRecurringItems =
+    month < currentMonth
+      ? []
+      : month === currentMonth
+        ? monthRecurringItems.filter(
+            (item) => item.kind === 'emergency_fund' || item.due_on >= today,
+          )
+        : monthRecurringItems
+  const incomePlannedCents =
+    pendingTransactions.reduce(
+      (total, transaction) =>
+        transaction.type === 'income' ? total + transaction.amount_cents : total,
+      0,
+    ) +
+    plannedMonthRecurringItems.reduce(
+      (total, item) => item.kind === 'income' ? total + item.amount_cents : total,
+      0,
+    )
+  const expensePlannedCents =
+    pendingTransactions.reduce(
+      (total, transaction) =>
+        transaction.type === 'expense' ? total + transaction.amount_cents : total,
+      0,
+    ) +
+    plannedMonthRecurringItems.reduce(
+      (total, item) => item.kind === 'expense' ? total + item.amount_cents : total,
+      0,
+    )
+  const reserveMonthCents = plannedMonthRecurringItems.reduce(
+    (total, item) =>
+      item.kind === 'emergency_fund' ? total + item.amount_cents : total,
+    0,
+  )
+  const incomeCents = incomeRealizedCents + incomePlannedCents
+  const expenseCents = expenseRealizedCents + expensePlannedCents
+  const netCents = incomeRealizedCents - expenseRealizedCents
   const currentBalanceCents =
     balanceQuery.data?.current_balance_cents ??
     balanceQuery.data?.initial_balance_cents ??
     0
+  const projectionMonthKeys =
+    month >= currentMonth
+      ? Array.from(
+          { length: getMonthDistance(currentMonth, month) + 1 },
+          (_value, index) => shiftMonth(currentMonth, index),
+        )
+      : []
+  const projectedFlowCents = projectionMonthKeys.reduce((total, key) => {
+    const plannedTransactions = transactions.filter(
+      (transaction) =>
+        transaction.occurred_on.startsWith(key) && transaction.status === 'pending',
+    )
+    const recurringItems = getRecurringOccurrences(recurringQuery.data ?? [], key).filter(
+      (item) =>
+        key !== currentMonth || item.kind === 'emergency_fund' || item.due_on >= today,
+    )
+    const transactionFlow = plannedTransactions.reduce(
+      (sum, transaction) =>
+        sum +
+        (transaction.type === 'income' ? transaction.amount_cents : -transaction.amount_cents),
+      0,
+    )
+    const recurringFlow = recurringItems.reduce(
+      (sum, item) =>
+        sum +
+        (item.kind === 'income'
+          ? item.amount_cents
+          : item.kind === 'expense' || item.kind === 'emergency_fund'
+            ? -item.amount_cents
+            : 0),
+      0,
+    )
+    return total + transactionFlow + recurringFlow
+  }, 0)
+  const projectedBalanceCents =
+    month >= currentMonth ? currentBalanceCents + projectedFlowCents : netCents
+  const reserveAccumulatedCents = getRecurringTotalThroughMonth(
+    recurringQuery.data ?? [],
+    'emergency_fund',
+    month,
+  )
 
   const categoryExpenses = useMemo<CategoryExpense[]>(() => {
     const totals = new Map<string, CategoryExpense>()
-    for (const transaction of paidTransactions) {
+    const categoriesById = new Map((categoriesQuery.data ?? []).map((category) => [category.id, category]))
+    for (const transaction of monthTransactions) {
       if (transaction.type !== 'expense') continue
       const categoryId = transaction.category_id ?? 'uncategorized'
       const category = totals.get(categoryId)
@@ -122,19 +216,43 @@ export function DashboardPage() {
           id: categoryId,
           name: transaction.categories?.name ?? 'Sem categoria',
           color: transaction.categories?.color ?? '#78716c',
+          icon: transaction.categories?.icon ?? 'tag',
           amount: transaction.amount_cents,
           percentage: 0,
         })
       }
     }
+    for (const item of plannedMonthRecurringItems) {
+      if (item.kind !== 'expense' || !item.category_id) continue
+      const category = categoriesById.get(item.category_id)
+      const categoryId = item.category_id
+      const existing = totals.get(categoryId)
+      if (existing) {
+        existing.amount += item.amount_cents
+      } else {
+        totals.set(categoryId, {
+          id: categoryId,
+          name: category?.name ?? 'Sem categoria',
+          color: category?.color ?? '#78716c',
+          icon: category?.icon ?? 'tag',
+          amount: item.amount_cents,
+          percentage: 0,
+        })
+      }
+    }
+
+    const chartExpenseCents = [...totals.values()].reduce(
+      (total, category) => total + category.amount,
+      0,
+    )
 
     return [...totals.values()]
       .sort((left, right) => right.amount - left.amount)
       .map((category) => ({
         ...category,
-        percentage: expenseCents ? category.amount / expenseCents : 0,
+        percentage: chartExpenseCents ? category.amount / chartExpenseCents : 0,
       }))
-  }, [expenseCents, paidTransactions])
+  }, [categoriesQuery.data, monthTransactions, plannedMonthRecurringItems])
 
   const monthKeys = useMemo(
     () => Array.from({ length: 6 }, (_value, index) => shiftMonth(month, index - 5)),
@@ -142,27 +260,40 @@ export function DashboardPage() {
   )
   const chartData = monthKeys.map((key) => {
     const monthRows = transactions.filter(
-      (transaction) => transaction.status === 'paid' && transaction.occurred_on.startsWith(key),
+      (transaction) => transaction.occurred_on.startsWith(key),
     )
+    const recurringItems = getRecurringOccurrences(recurringQuery.data ?? [], key)
     return {
       month: formatMonthLabel(key).replace(/\s+\d{4}$/, ''),
       income: monthRows.reduce(
         (total, transaction) =>
           transaction.type === 'income' ? total + transaction.amount_cents : total,
         0,
-      ),
+      ) + recurringItems
+        .filter((item) => item.kind === 'income')
+        .reduce((total, item) => total + item.amount_cents, 0),
       expenses: monthRows.reduce(
         (total, transaction) =>
           transaction.type === 'expense' ? total + transaction.amount_cents : total,
         0,
-      ),
+      ) +
+        recurringItems
+          .filter((item) => item.kind === 'expense')
+          .reduce((total, item) => total + item.amount_cents, 0),
+      reserve: recurringItems
+        .filter((item) => item.kind === 'emergency_fund')
+        .reduce((total, item) => total + item.amount_cents, 0),
     }
   })
 
   if (
     householdQuery.isPending ||
     (Boolean(household) &&
-      (transactionsQuery.isPending || recentQuery.isPending || balanceQuery.isPending))
+      (transactionsQuery.isPending ||
+        recentQuery.isPending ||
+        balanceQuery.isPending ||
+        categoriesQuery.isPending ||
+        recurringQuery.isPending))
   ) {
     return <p className="page-status">Carregando o resumo financeiro…</p>
   }
@@ -172,7 +303,9 @@ export function DashboardPage() {
     !primaryAccountId ||
     transactionsQuery.error ||
     recentQuery.error ||
-    balanceQuery.error
+    balanceQuery.error ||
+    categoriesQuery.error ||
+    recurringQuery.error
   ) {
     return (
       <p className="page-status error-notice" role="alert">
@@ -182,7 +315,6 @@ export function DashboardPage() {
   }
 
   const recentTransactions = recentQuery.data ?? []
-  const savingsRate = incomeCents > 0 ? netCents / incomeCents : null
   const onlyOneMember = household.members.length === 1
 
   return (
@@ -191,7 +323,13 @@ export function DashboardPage() {
         <div>
           <p className="eyebrow">{household.household.name}</p>
           <h1>Resumo financeiro</h1>
-          <p>Entradas e despesas pagas na conta principal.</p>
+          <p>
+            {month > currentMonth
+              ? 'Projeção com lançamentos e itens fixos previstos.'
+              : month === currentMonth
+                ? 'Realizado até agora e compromissos ainda previstos.'
+                : 'Valores realizados e lançamentos pendentes do período.'}
+          </p>
         </div>
         <div className="dashboard-heading-actions">
           <div className="month-selector" aria-label="Selecionar mês">
@@ -209,7 +347,6 @@ export function DashboardPage() {
               type="button"
               aria-label="Próximo mês"
               onClick={() => setMonth((current) => shiftMonth(current, 1))}
-              disabled={month >= getCurrentMonthKey()}
             >
               <ChevronRight size={19} aria-hidden="true" />
             </button>
@@ -218,7 +355,7 @@ export function DashboardPage() {
             <button
               className="primary-button page-heading-action"
               type="button"
-              onClick={openTransactionModal}
+              onClick={() => openTransactionModal(month === currentMonth ? today : range.start)}
             >
               <Plus size={18} aria-hidden="true" />
               Novo lançamento
@@ -247,20 +384,36 @@ export function DashboardPage() {
           <span className="summary-card-icon"><ArrowDownLeft size={19} /></span>
           <span className="summary-card-label">Entradas do mês</span>
           <strong>{formatCurrency(incomeCents)}</strong>
-          <span className="summary-card-caption">Valores pagos</span>
+          <span className="summary-card-caption">
+            {formatCurrency(incomeRealizedCents)} realizado · {formatCurrency(incomePlannedCents)} previsto
+          </span>
         </article>
         <article className="summary-card expense-card">
           <span className="summary-card-icon"><ArrowUpRight size={19} /></span>
           <span className="summary-card-label">Saídas do mês</span>
           <strong>{formatCurrency(expenseCents)}</strong>
-          <span className="summary-card-caption">Valores pagos</span>
-        </article>
-        <article className={`summary-card net-card${netCents < 0 ? ' negative' : ''}`}>
-          <span className="summary-card-icon"><ReceiptText size={19} /></span>
-          <span className="summary-card-label">Balanço do mês</span>
-          <strong>{formatCurrency(netCents)}</strong>
           <span className="summary-card-caption">
-            Economia: {savingsRate === null ? '—' : percentageFormatter.format(savingsRate)}
+            {formatCurrency(expenseRealizedCents)} realizado · {formatCurrency(expensePlannedCents)} previsto
+          </span>
+        </article>
+        <article className="summary-card reserve-card">
+          <span className="summary-card-icon"><CircleDollarSign size={19} /></span>
+          <span className="summary-card-label">Reserva de emergência</span>
+          <strong>{formatCurrency(reserveMonthCents)}</strong>
+          <span className="summary-card-caption">
+            Aporte no mês · {formatCurrency(reserveAccumulatedCents)} programado no total
+          </span>
+        </article>
+        <article className={`summary-card net-card${projectedBalanceCents < 0 ? ' negative' : ''}`}>
+          <span className="summary-card-icon"><ReceiptText size={19} /></span>
+          <span className="summary-card-label">
+            {month < currentMonth ? 'Resultado realizado' : 'Saldo previsto'}
+          </span>
+          <strong>{formatCurrency(projectedBalanceCents)}</strong>
+          <span className="summary-card-caption">
+            {month < currentMonth
+              ? 'Entradas menos despesas realizadas'
+              : `Saldo atual + previsões até ${formatMonthLabel(month)}`}
           </span>
         </article>
       </section>
@@ -269,7 +422,7 @@ export function DashboardPage() {
         <article className="content-card chart-card">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">Despesas pagas</p>
+              <p className="eyebrow">Realizadas e previstas</p>
               <h2>Por categoria</h2>
             </div>
             <strong>{formatCurrency(expenseCents)}</strong>
@@ -301,10 +454,7 @@ export function DashboardPage() {
               </div>
               <ul className="category-chart-legend">
                 {categoryExpenses.map((category) => {
-                  const Icon = getCategoryIcon(
-                    monthTransactions.find((transaction) => transaction.category_id === category.id)
-                      ?.categories?.icon,
-                  )
+                  const Icon = getCategoryIcon(category.icon)
                   return (
                     <li key={category.id}>
                       <span className="chart-category-mark" style={{ color: category.color }}>
@@ -321,22 +471,30 @@ export function DashboardPage() {
               </ul>
             </div>
           ) : (
-            <div className="chart-empty-state">Nenhuma despesa paga neste mês.</div>
+            <div className="chart-empty-state">Nenhuma despesa registrada ou prevista neste mês.</div>
           )}
         </article>
 
         <article className="content-card chart-card">
           <div className="section-heading">
             <div>
-              <p className="eyebrow">Últimos seis meses</p>
-              <h2>Entradas vs. saídas</h2>
+              <p className="eyebrow">Janela de seis meses</p>
+              <h2>Receitas, despesas e reserva</h2>
             </div>
           </div>
+          <p className="chart-caption">Valores realizados, pendentes e compromissos recorrentes.</p>
           <div className="bar-chart">
             <ResponsiveContainer width="100%" height={290}>
               <BarChart data={chartData} margin={{ top: 10, right: 4, left: 4, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e7e5e4" />
-                <XAxis dataKey="month" tickLine={false} axisLine={false} />
+                <XAxis
+                  dataKey="month"
+                  tickLine={false}
+                  axisLine={false}
+                  interval="preserveStartEnd"
+                  minTickGap={8}
+                  tick={{ fontSize: 11 }}
+                />
                 <YAxis
                   tickLine={false}
                   axisLine={false}
@@ -347,9 +505,10 @@ export function DashboardPage() {
                   formatter={(value) => formatCurrency(Number(value ?? 0))}
                   contentStyle={{ borderRadius: 12, borderColor: '#e7e5e4' }}
                 />
-                <Legend />
+                <Legend wrapperStyle={{ fontSize: '0.75rem' }} />
                 <Bar dataKey="income" name="Entradas" fill="#16a34a" radius={[5, 5, 0, 0]} />
                 <Bar dataKey="expenses" name="Saídas" fill="#ef4444" radius={[5, 5, 0, 0]} />
+                <Bar dataKey="reserve" name="Reserva" fill="#0d9488" radius={[5, 5, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

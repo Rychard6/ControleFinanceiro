@@ -2,6 +2,8 @@ import {
   House,
   LogOut,
   Plus,
+  BarChart3,
+  CalendarDays,
   ReceiptText,
   Settings,
   Tags,
@@ -13,6 +15,7 @@ import { useTheme } from '@/app/providers/ThemeProvider'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { TransactionModal } from '@/features/transactions/components/TransactionModal'
 import { useState } from 'react'
+import { getTodayLocalDate } from '@/utils/date'
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme()
@@ -36,22 +39,19 @@ function NavigationLinks({
 }: {
   compact?: boolean
 }) {
-  const items = [
-    { to: '/dashboard', label: 'Início', compactLabel: 'Início', Icon: House, end: true },
-    {
-      to: '/transactions',
-      label: 'Lançamentos',
-      compactLabel: 'Lançamentos',
-      Icon: ReceiptText,
-    },
-    { to: '/categories', label: 'Categorias', compactLabel: 'Categorias', Icon: Tags },
-    {
-      to: '/settings',
-      label: 'Configurações',
-      compactLabel: 'Config.',
-      Icon: Settings,
-    },
-  ]
+  const items = compact
+    ? [
+        { to: '/dashboard', label: 'Início', Icon: House, end: true },
+        { to: '/transactions', label: 'Lançamentos', Icon: ReceiptText },
+        { to: '/recurring', label: 'Fixos', Icon: CalendarDays },
+        { to: '/projection', label: 'Projeção', Icon: BarChart3 },
+      ]
+    : [
+        { to: '/dashboard', label: 'Início', Icon: House, end: true },
+        { to: '/transactions', label: 'Lançamentos', Icon: ReceiptText },
+        { to: '/categories', label: 'Categorias', Icon: Tags },
+        { to: '/settings', label: 'Configurações', Icon: Settings },
+      ]
 
   return (
     <nav className={`app-nav${compact ? ' compact-app-nav' : ''}`} aria-label="Navegação principal">
@@ -63,7 +63,7 @@ function NavigationLinks({
             className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
           >
             <item.Icon size={18} aria-hidden="true" />
-            <span>{compact ? item.compactLabel : item.label}</span>
+            <span>{item.label}</span>
           </NavLink>
         </span>
       ))}
@@ -76,6 +76,7 @@ export function AppLayout() {
   const household = useHousehold()
   const navigate = useNavigate()
   const [transactionModalOpen, setTransactionModalOpen] = useState(false)
+  const [transactionDate, setTransactionDate] = useState(getTodayLocalDate)
   const canCreateTransactions = household.permissions.canCreateTransactions
 
   const handleSignOut = async () => {
@@ -88,7 +89,10 @@ export function AppLayout() {
     }
   }
 
-  const openTransactionModal = () => setTransactionModalOpen(true)
+  const openTransactionModal = (initialDate?: string) => {
+    setTransactionDate(initialDate ?? getTodayLocalDate())
+    setTransactionModalOpen(true)
+  }
 
   return (
     <div className="app-shell">
@@ -100,7 +104,11 @@ export function AppLayout() {
           <span>Finanças a dois</span>
         </NavLink>
         {canCreateTransactions && (
-          <button className="new-transaction-button" type="button" onClick={openTransactionModal}>
+          <button
+            className="new-transaction-button"
+            type="button"
+            onClick={() => openTransactionModal()}
+          >
             <Plus size={18} aria-hidden="true" />
             Novo lançamento
           </button>
@@ -147,7 +155,7 @@ export function AppLayout() {
           <button
             className="mobile-new-transaction"
             type="button"
-            onClick={openTransactionModal}
+            onClick={() => openTransactionModal()}
             aria-label="Novo lançamento"
           >
             <Plus size={23} aria-hidden="true" />
@@ -156,7 +164,10 @@ export function AppLayout() {
       </div>
 
       {transactionModalOpen && (
-        <TransactionModal onClose={() => setTransactionModalOpen(false)} />
+        <TransactionModal
+          initialDate={transactionDate}
+          onClose={() => setTransactionModalOpen(false)}
+        />
       )}
     </div>
   )

@@ -7,7 +7,7 @@ import { AuthLayout } from '@/components/layout/AuthLayout'
 import { supabase } from '@/lib/supabase'
 
 const loginSchema = z.object({
-  email: z.string().trim().email('Informe um e-mail válido.'),
+  email: z.string().trim().toLowerCase().email('Informe um e-mail válido.'),
   password: z.string().min(1, 'Informe sua senha.'),
 })
 
@@ -29,7 +29,7 @@ export function LoginPage() {
       }
       toast.success('Login realizado com sucesso.')
     } catch {
-      toast.error('E-mail ou senha inválidos. Confira seus dados e tente novamente.')
+      toast.error('Não foi possível entrar. Verifique sua conexão e tente novamente.')
     }
   }
 
