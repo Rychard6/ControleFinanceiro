@@ -7,7 +7,7 @@ import { getCategoryIcon } from '@/features/categories/categoryIcons'
 import { useCategories } from '@/features/categories/hooks/useCategories'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { useTransactions } from '@/features/transactions/hooks/useTransactions'
-import { getWalletLabel } from '@/features/wallets/wallet'
+import { getWalletLabel, walletOptions, type WalletFilter } from '@/features/wallets/wallet'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency } from '@/utils/currency'
 import { formatLocalDate, formatMonthLabel, getCurrentMonthKey, getMonthRange, shiftMonth } from '@/utils/date'
@@ -29,6 +29,7 @@ export function TransactionsPage() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const [walletFilter, setWalletFilter] = useState<WalletFilter>('all')
   const [search, setSearch] = useState('')
   const range = getMonthRange(month)
   const transactionsQuery = useTransactions({ start: range.start, end: range.end })
@@ -88,6 +89,7 @@ export function TransactionsPage() {
       if (typeFilter !== 'all' && transaction.type !== typeFilter) return false
       if (categoryFilter && transaction.category_id !== categoryFilter) return false
       if (statusFilter !== 'all' && transaction.status !== statusFilter) return false
+      if (walletFilter !== 'all' && transaction.wallet_type !== walletFilter) return false
       if (
         normalizedSearch &&
         ![
@@ -103,7 +105,7 @@ export function TransactionsPage() {
       }
       return true
     })
-  }, [categoryFilter, search, statusFilter, transactionsQuery.data, typeFilter])
+  }, [categoryFilter, search, statusFilter, transactionsQuery.data, typeFilter, walletFilter])
 
   if (householdQuery.isPending) {
     return <p className="page-status">Carregando lançamentos…</p>
@@ -204,6 +206,17 @@ export function TransactionsPage() {
           </select>
           <select
             className="text-input"
+            aria-label="Filtrar por carteira"
+            value={walletFilter}
+            onChange={(event) => {
+              const value = event.currentTarget.value
+              setWalletFilter(value === 'main' || value === 'va' || value === 'vr' ? value : 'all')
+            }}
+          >
+            {walletOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          <select
+            className="text-input"
             aria-label="Filtrar por categoria"
             value={categoryFilter}
             onChange={(event) => setCategoryFilter(event.target.value)}
@@ -258,8 +271,8 @@ export function TransactionsPage() {
                       {transaction.categories?.name ?? 'Sem categoria'} ·{' '}
                       {formatLocalDate(transaction.occurred_on)} ·{' '}
                       {transaction.profiles?.display_name ?? 'Participante'}
-                      {transaction.wallet_type === 'benefit' && (
-                        <> · <span className="wallet-badge">{getWalletLabel('benefit')}</span></>
+                      {transaction.wallet_type !== 'main' && (
+                        <> · <span className="wallet-badge">{getWalletLabel(transaction.wallet_type)}</span></>
                       )}
                     </span>
                   </div>

@@ -5,14 +5,18 @@ export function WalletSelector({
   value,
   onChange,
   label = 'Filtrar por carteira',
+  includeAll = true,
 }: {
   value: WalletFilter
   onChange: (wallet: WalletFilter) => void
   label?: string
+  includeAll?: boolean
 }) {
+  const options = includeAll ? walletOptions : walletOptions.filter((option) => option.value !== 'all')
+
   return (
     <div className="wallet-filter" role="group" aria-label={label}>
-      {walletOptions.map((option) => (
+      {options.map((option) => (
         <button
           className={`wallet-filter-option${value === option.value ? ' active' : ''}`}
           type="button"

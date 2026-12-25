@@ -29,6 +29,7 @@ import { supabase } from '@/lib/supabase'
 import { useQueryClient } from '@tanstack/react-query'
 import type { Tables } from '@/types/database'
 import type { LucideIcon } from 'lucide-react'
+import { walletTypeOptions, type WalletType } from '@/features/wallets/wallet'
 
 const categoryTypes = ['expense', 'income'] as const
 type CategoryType = (typeof categoryTypes)[number]
@@ -58,6 +59,7 @@ const categorySchema = z.object({
   type: z.enum(categoryTypes),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Escolha uma cor válida.'),
   icon: z.string().min(1, 'Selecione um ícone.'),
+  allowedWallets: z.array(z.enum(['main', 'va', 'vr'])).min(1, 'Selecione ao menos uma carteira.'),
 })
 
 type CategoryValues = z.infer<typeof categorySchema>
@@ -80,6 +82,7 @@ export function CategoryFormModal({ category, onClose }: CategoryFormModalProps)
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<CategoryValues>({
     resolver: zodResolver(categorySchema),
@@ -88,6 +91,7 @@ export function CategoryFormModal({ category, onClose }: CategoryFormModalProps)
       type: category ? getCategoryType(category.type) : 'expense',
       color: category?.color ?? '#7c3aed',
       icon: category?.icon ?? 'tag',
+      allowedWallets: (category?.allowed_wallets as WalletType[] | undefined) ?? ['main'],
     },
   })
 
@@ -108,6 +112,7 @@ export function CategoryFormModal({ category, onClose }: CategoryFormModalProps)
               type: values.type,
               color: values.color,
               icon: values.icon,
+              allowed_wallets: values.allowedWallets,
             })
             .eq('id', category.id)
             .eq('household_id', householdId)
@@ -117,6 +122,7 @@ export function CategoryFormModal({ category, onClose }: CategoryFormModalProps)
             type: values.type,
             color: values.color,
             icon: values.icon,
+            allowed_wallets: values.allowedWallets,
           })
 
       if (result.error) throw result.error
@@ -130,6 +136,7 @@ export function CategoryFormModal({ category, onClose }: CategoryFormModalProps)
 
   const PreviewIcon = categoryIcons.find((option) => option.value === watch('icon'))?.Icon ?? Tag
   const previewColor = watch('color')
+  const allowedWallets = watch('allowedWallets')
 
   return (
     <Modal title={category ? 'Editar categoria' : 'Nova categoria'} onClose={onClose}>
@@ -153,6 +160,30 @@ export function CategoryFormModal({ category, onClose }: CategoryFormModalProps)
             <option value="income">Entrada</option>
           </select>
         </label>
+
+        <fieldset className="form-field wallet-permission-field">
+          <legend>Carteiras permitidas</legend>
+          <div className="wallet-permission-options">
+            {walletTypeOptions.map((option) => (
+              <label key={option.value}>
+                <input
+                  type="checkbox"
+                  checked={allowedWallets.includes(option.value)}
+                  onChange={(event) => {
+                    const selected = event.target.checked
+                      ? [...allowedWallets, option.value]
+                      : allowedWallets.filter((wallet) => wallet !== option.value)
+                    setValue('allowedWallets', selected, { shouldValidate: true })
+                  }}
+                />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
+          {errors.allowedWallets && (
+            <span className="field-error">{errors.allowedWallets.message}</span>
+          )}
+        </fieldset>
 
         <div className="category-style-fields">
           <label className="form-field">

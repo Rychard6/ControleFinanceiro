@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDownLeft, ArrowUpRight, CalendarDays } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, Salad, Utensils, WalletCards } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -10,6 +10,7 @@ import { Modal } from '@/components/ui/Modal'
 import { getCategoryIcon } from '@/features/categories/categoryIcons'
 import { useCategories } from '@/features/categories/hooks/useCategories'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
+import { parseWalletType, walletTypeOptions } from '@/features/wallets/wallet'
 import type { WalletType } from '@/features/wallets/wallet'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, parseCurrencyToCents } from '@/utils/currency'
@@ -63,7 +64,10 @@ export function TransactionModal({ initialDate, onClose }: TransactionModalProps
   const canCreateTransactions = householdQuery.permissions.canCreateTransactions
   const canManageCategories = householdQuery.permissions.canManageCategories
   const categories = (categoriesQuery.data ?? []).filter(
-    (category) => !category.is_archived && category.type === type,
+    (category) =>
+      !category.is_archived &&
+      category.type === type &&
+      category.allowed_wallets.includes(walletType),
   )
   const members = householdQuery.data?.members ?? []
   const selectedCategory = categories.find((category) => category.id === categoryId)
@@ -213,19 +217,36 @@ export function TransactionModal({ initialDate, onClose }: TransactionModalProps
             ))}
           </div>
 
-          <label className="form-field">
-            <span>Carteira / origem</span>
-            <select
-              className="text-input"
-              value={walletType}
-              onChange={(event) =>
-                setWalletType(event.target.value === 'benefit' ? 'benefit' : 'main')
-              }
-            >
-              <option value="main">Conta / Salário</option>
-              <option value="benefit">Ticket (VA / VR)</option>
-            </select>
-          </label>
+          <fieldset className="form-field wallet-choice-field">
+            <legend>Origem / carteira</legend>
+            <div className="wallet-choice-grid">
+              {walletTypeOptions.map((option) => {
+                const Icon =
+                  option.value === 'main'
+                    ? WalletCards
+                    : option.value === 'va'
+                      ? Salad
+                      : Utensils
+                return (
+                  <button
+                    className={`wallet-choice wallet-choice-${option.value}${walletType === option.value ? ' active' : ''}`}
+                    type="button"
+                    key={option.value}
+                    aria-pressed={walletType === option.value}
+                    onClick={() => setWalletType(parseWalletType(option.value))}
+                  >
+                    <Icon size={20} aria-hidden="true" />
+                    <span>{option.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+            {(walletType === 'va' || walletType === 'vr') && (
+              <span className="muted-text">
+                Benefício exclusivo para despesas permitidas de alimentação/refeição.
+              </span>
+            )}
+          </fieldset>
 
           <label className="form-field amount-field">
             <span>Valor</span>

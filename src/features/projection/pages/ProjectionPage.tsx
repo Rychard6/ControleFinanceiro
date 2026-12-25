@@ -78,7 +78,7 @@ export function ProjectionPage() {
       const { data, error } = await supabase
         .from('account_balances')
         .select(
-          'current_balance_cents, initial_balance_cents, current_benefit_balance_cents, initial_benefit_balance_cents',
+          'current_balance_cents, initial_balance_cents, current_va_balance_cents, initial_va_balance_cents, current_vr_balance_cents, initial_vr_balance_cents',
         )
         .eq('id', primaryAccountId)
         .eq('household_id', householdId)
@@ -95,16 +95,16 @@ export function ProjectionPage() {
     balanceQuery.data?.current_balance_cents ??
     balanceQuery.data?.initial_balance_cents ??
     0
-  const benefitBalanceCents =
-    balanceQuery.data?.current_benefit_balance_cents ??
-    balanceQuery.data?.initial_benefit_balance_cents ??
+  const vaBalanceCents =
+    balanceQuery.data?.current_va_balance_cents ??
+    balanceQuery.data?.initial_va_balance_cents ??
+    0
+  const vrBalanceCents =
+    balanceQuery.data?.current_vr_balance_cents ??
+    balanceQuery.data?.initial_vr_balance_cents ??
     0
   const currentBalanceCents =
-    walletFilter === 'benefit'
-      ? benefitBalanceCents
-      : walletFilter === 'all'
-        ? mainBalanceCents + benefitBalanceCents
-        : mainBalanceCents
+    walletFilter === 'va' ? vaBalanceCents : walletFilter === 'vr' ? vrBalanceCents : mainBalanceCents
   let projectedBalance = currentBalanceCents
 
   const monthData = months.map((month) => {
@@ -241,7 +241,9 @@ export function ProjectionPage() {
   const plannedExpenseTotal = monthData.reduce((total, item) => total + item.plannedExpense, 0)
   const reserveThisMonth = firstMonth?.reserve ?? 0
   const reserveAccumulated = getRecurringTotalThroughMonth(
-    walletFilter === 'benefit' ? [] : recurringItems,
+    walletFilter === 'va' || walletFilter === 'vr'
+      ? []
+      : recurringItems,
     'emergency_fund',
     endMonth,
   )
@@ -286,6 +288,7 @@ export function ProjectionPage() {
         value={walletFilter}
         onChange={setWalletFilter}
         label="Filtrar gráficos e projeção por carteira"
+        includeAll={false}
       />
 
       <section className="projection-summary-grid" aria-label="Indicadores dos próximos seis meses">

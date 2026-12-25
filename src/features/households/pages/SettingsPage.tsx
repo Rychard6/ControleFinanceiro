@@ -4,7 +4,9 @@ import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { z } from 'zod'
+import { Link } from 'react-router-dom'
 import { useAuth } from '@/app/providers/AuthProvider'
+import { useTheme } from '@/app/providers/ThemeProvider'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { supabase } from '@/lib/supabase'
 import type { Tables } from '@/types/database'
@@ -56,6 +58,7 @@ function inviteStatus(
 
 export function SettingsPage() {
   const { user } = useAuth()
+  const { theme, setTheme } = useTheme()
   const householdQuery = useHousehold()
   const queryClient = useQueryClient()
   const [createdInviteLink, setCreatedInviteLink] = useState('')
@@ -257,10 +260,26 @@ export function SettingsPage() {
   return (
     <div className="page-stack">
       <header className="page-heading">
-        <p className="eyebrow">Preferências</p>
-        <h1>Configurações</h1>
-        <p>Atualize seu perfil e gerencie o ambiente do casal.</p>
+        <p className="eyebrow">{householdData.household.name}</p>
+        <h1>Perfil</h1>
+        <p>Gerencie suas preferências pessoais e o espaço financeiro compartilhado.</p>
       </header>
+
+      <section className="content-card settings-card">
+        <div className="section-heading">
+          <div><h2>Aparência</h2><p>A preferência acompanha sua conta e fica disponível neste navegador.</p></div>
+        </div>
+        <div className="theme-preference-options" role="group" aria-label="Tema do aplicativo">
+          <button type="button" className={theme === 'dark' ? 'active' : ''} aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Tema Escuro</button>
+          <button type="button" className={theme === 'light' ? 'active' : ''} aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Tema Claro</button>
+        </div>
+      </section>
+
+      <section className="profile-shortcuts" aria-label="Configurações do ambiente">
+        <Link className="content-card profile-shortcut" to="/perfil/limites"><strong>Limites de Gastos</strong><span>Defina limites mensais por carteira ou categoria</span></Link>
+        <Link className="content-card profile-shortcut" to="/perfil/backup"><strong>Backup de Dados</strong><span>Exporte ou restaure os dados do casal</span></Link>
+        <Link className="content-card profile-shortcut" to="/perfil/sobre"><strong>Sobre o App</strong><span>Informações da versão e suporte</span></Link>
+      </section>
 
       <section className="content-card settings-card">
         <div className="section-heading">

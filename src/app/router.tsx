@@ -29,6 +29,36 @@ const ProjectionPage = lazy(async () => {
   return { default: module.ProjectionPage }
 })
 
+const BenefitsPage = lazy(async () => {
+  const module = await import('@/features/wallets/BenefitsPage')
+  return { default: module.BenefitsPage }
+})
+
+const GoalsPage = lazy(async () => {
+  const module = await import('@/features/goals/GoalsPage')
+  return { default: module.GoalsPage }
+})
+
+const SpendingLimitsPage = lazy(async () => {
+  const module = await import('@/features/limits/SpendingLimitsPage')
+  return { default: module.SpendingLimitsPage }
+})
+
+const BackupPage = lazy(async () => {
+  const module = await import('@/features/households/pages/BackupPage')
+  return { default: module.BackupPage }
+})
+
+const AboutPage = lazy(async () => {
+  const module = await import('@/features/households/pages/AboutPage')
+  return { default: module.AboutPage }
+})
+
+const MonthDetailsPage = lazy(async () => {
+  const module = await import('@/features/transactions/pages/MonthDetailsPage')
+  return { default: module.MonthDetailsPage }
+})
+
 function RouteLoading() {
   return (
     <main className="route-state" role="status">
@@ -84,7 +114,7 @@ function RootRedirect() {
   if (sessionStorage.getItem(pendingInviteStorageKey)) {
     return <Navigate to="/join" replace />
   }
-  return <Navigate to={household.data ? '/dashboard' : '/setup'} replace />
+  return <Navigate to={household.data ? '/inicio' : '/setup'} replace />
 }
 
 function PublicOnlyRoute() {
@@ -102,7 +132,7 @@ function PublicOnlyRoute() {
 
   const returnTo = getSafeReturnTo(location.state)
   const destination = household.data
-    ? returnTo ?? '/dashboard'
+    ? returnTo ?? '/inicio'
     : '/setup'
 
   return <Navigate to={destination} replace />
@@ -131,7 +161,7 @@ function SetupRoute() {
 
   if (household.isPending) return <RouteLoading />
   if (household.error) return <RouteError onRetry={() => void household.refetch()} />
-  if (household.data) return <Navigate to="/dashboard" replace />
+  if (household.data) return <Navigate to="/inicio" replace />
   return <SetupPage />
 }
 
@@ -169,14 +199,19 @@ export const router = createBrowserRouter([
             element: <AppLayout />,
             children: [
               {
-                path: '/dashboard',
+                path: '/inicio',
                 element: (
                   <Suspense fallback={<RouteLoading />}>
                     <DashboardPage />
                   </Suspense>
                 ),
               },
-              { path: '/transactions', element: <TransactionsPage /> },
+              { path: '/mes', element: <Suspense fallback={<RouteLoading />}><MonthDetailsPage /></Suspense> },
+              { path: '/beneficios', element: <Suspense fallback={<RouteLoading />}><BenefitsPage /></Suspense> },
+              { path: '/lancamentos', element: <TransactionsPage /> },
+              { path: '/metas', element: <Suspense fallback={<RouteLoading />}><GoalsPage /></Suspense> },
+              { path: '/dashboard', element: <Navigate to="/inicio" replace /> },
+              { path: '/transactions', element: <Navigate to="/lancamentos" replace /> },
               {
                 path: '/recurring',
                 element: (
@@ -194,7 +229,11 @@ export const router = createBrowserRouter([
                 ),
               },
               { path: '/categories', element: <CategoriesPage /> },
-              { path: '/settings', element: <SettingsPage /> },
+              { path: '/perfil', element: <SettingsPage /> },
+              { path: '/perfil/limites', element: <Suspense fallback={<RouteLoading />}><SpendingLimitsPage /></Suspense> },
+              { path: '/perfil/backup', element: <Suspense fallback={<RouteLoading />}><BackupPage /></Suspense> },
+              { path: '/perfil/sobre', element: <Suspense fallback={<RouteLoading />}><AboutPage /></Suspense> },
+              { path: '/settings', element: <Navigate to="/perfil" replace /> },
             ],
           },
         ],

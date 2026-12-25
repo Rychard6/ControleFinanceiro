@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, CircleDollarSign, Pencil, Plus, StopCircle } from 'lucide-react'
+import { CalendarClock, CircleDollarSign, Pause, Pencil, Play, Plus, StopCircle } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
@@ -10,7 +10,7 @@ import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { useRecurringItems } from '@/features/recurring/hooks/useRecurringItems'
 import type { RecurringItem, RecurringKind } from '@/features/recurring/recurrence'
 import { getRecurringItemEndMonth } from '@/features/recurring/recurrence'
-import { getWalletLabel } from '@/features/wallets/wallet'
+import { getWalletLabel, parseWalletType, walletTypeOptions } from '@/features/wallets/wallet'
 import type { WalletType } from '@/features/wallets/wallet'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, parseCurrencyToCents } from '@/utils/currency'
@@ -67,20 +67,39 @@ export function RecurringPage() {
       categories.filter(
         (category) =>
           category.type === form.kind &&
+          category.allowed_wallets.includes(form.walletType) &&
           (!category.is_archived || category.id === editingItem?.category_id),
       ),
-    [categories, editingItem?.category_id, form.kind],
+    [categories, editingItem?.category_id, form.kind, form.walletType],
   )
   const activeItems = useMemo(
     () =>
       (recurringQuery.data ?? []).filter((item) => {
         const lastMonth = getRecurringItemEndMonth(item)
-        return lastMonth === null || lastMonth >= currentMonth
+        return item.is_paused || lastMonth === null || lastMonth >= currentMonth
       }),
     [currentMonth, recurringQuery.data],
   )
   const canCreate = household.permissions.canCreateTransactions
   const canEdit = household.permissions.canEditTransactions
+
+  const setPaused = async (item: RecurringItem, paused: boolean) => {
+    if (!householdId || !canEdit) return
+    try {
+      const { error } = await supabase.rpc('set_recurring_item_paused', {
+        p_item_id: item.id,
+        p_paused: paused,
+      })
+      if (error) throw error
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['recurring-items', householdId] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ])
+      toast.success(paused ? 'Item pausado.' : 'Item retomado.')
+    } catch {
+      toast.error('Não foi possível alterar a pausa do item.')
+    }
+  }
 
   const updateForm = <Key extends keyof FormValues>(key: Key, value: FormValues[Key]) => {
     setForm((current) => ({ ...current, [key]: value }))
@@ -94,7 +113,7 @@ export function RecurringPage() {
     setEditingItem(item)
     setForm({
       kind: item.kind,
-      walletType: item.wallet_type,
+      walletType: item.kind === 'income' ? item.wallet_type : 'main',
       description: item.description,
       amount: formatCurrency(item.amount_cents),
       categoryId: item.category_id ?? '',
@@ -294,7 +313,7 @@ export function RecurringPage() {
                     ...current,
                     kind,
                     categoryId: '',
-                    walletType: kind === 'emergency_fund' ? 'main' : current.walletType,
+                    walletType: kind !== 'income' ? 'main' : current.walletType,
                   }))
                 }}
               >
@@ -330,18 +349,21 @@ export function RecurringPage() {
               <p className="muted-text recurring-wallet-note">
                 Reserva de emergência vinculada à Conta / Salário.
               </p>
+            ) : form.kind === 'expense' ? (
+              <p className="muted-text recurring-wallet-note">
+                Despesas fixas da casa são planejadas em Dinheiro em Conta.
+              </p>
             ) : (
               <label className="form-field">
                 <span>Carteira / origem</span>
                 <select
                   className="text-input"
                   value={form.walletType}
-                  onChange={(event) =>
-                    updateForm('walletType', event.target.value === 'benefit' ? 'benefit' : 'main')
-                  }
+                  onChange={(event) => updateForm('walletType', parseWalletType(event.target.value))}
                 >
-                  <option value="main">Conta / Salário</option>
-                  <option value="benefit">Ticket (VA / VR)</option>
+                  {walletTypeOptions.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
                 </select>
               </label>
             )}
@@ -445,6 +467,7 @@ export function RecurringPage() {
                       <strong>{item.description}</strong>
                       <span className={`recurring-kind-label ${kindClass}`}>{getKindLabel(item.kind)}</span>
                       <span className="wallet-badge">{getWalletLabel(item.wallet_type)}</span>
+                      {item.is_paused && <span className="count-badge">Pausado</span>}
                     </div>
                     <span className="recurring-item-meta">
                       {category?.name ?? (isReserve ? 'Aporte separado da despesa' : 'Categoria')}
@@ -460,6 +483,17 @@ export function RecurringPage() {
                     <div className="recurring-item-actions">
                       {canEdit && (
                         <>
+                          <button
+                            className="quiet-button recurring-action"
+                            type="button"
+                            onClick={() => void setPaused(item, !item.is_paused)}
+                          >
+                            {item.is_paused ? (
+                              <><Play size={15} aria-hidden="true" /> Retomar</>
+                            ) : (
+                              <><Pause size={15} aria-hidden="true" /> Pausar</>
+                            )}
+                          </button>
                           <button
                             className="quiet-button recurring-action"
                             type="button"

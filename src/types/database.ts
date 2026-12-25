@@ -48,6 +48,8 @@ export type Database = {
           id: string
           initial_balance_cents: number
           initial_benefit_balance_cents: number
+          initial_va_balance_cents: number
+          initial_vr_balance_cents: number
           is_archived: boolean
           name: string
           type: string
@@ -62,6 +64,8 @@ export type Database = {
           id?: string
           initial_balance_cents?: number
           initial_benefit_balance_cents?: number
+          initial_va_balance_cents?: number
+          initial_vr_balance_cents?: number
           is_archived?: boolean
           name: string
           type: string
@@ -75,6 +79,8 @@ export type Database = {
           id?: string
           initial_balance_cents?: number
           initial_benefit_balance_cents?: number
+          initial_va_balance_cents?: number
+          initial_vr_balance_cents?: number
           is_archived?: boolean
           name?: string
           type?: string
@@ -99,6 +105,7 @@ export type Database = {
       }
       categories: {
         Row: {
+          allowed_wallets: string[]
           color: string
           created_at: string
           created_by: string
@@ -112,6 +119,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          allowed_wallets?: string[]
           color?: string
           created_at?: string
           created_by?: string
@@ -124,6 +132,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          allowed_wallets?: string[]
           color?: string
           created_at?: string
           created_by?: string
@@ -337,6 +346,7 @@ export type Database = {
           household_id: string
           id: string
           kind: string
+          is_paused: boolean
           series_id: string
           starts_on: string
           updated_at: string
@@ -355,6 +365,7 @@ export type Database = {
           household_id: string
           id?: string
           kind: string
+          is_paused?: boolean
           series_id?: string
           starts_on: string
           updated_at?: string
@@ -372,6 +383,7 @@ export type Database = {
           household_id?: string
           id?: string
           kind?: string
+          is_paused?: boolean
           series_id?: string
           starts_on?: string
           updated_at?: string
@@ -569,6 +581,159 @@ export type Database = {
           },
         ]
       }
+      spending_limits: {
+        Row: {
+          amount_cents: number
+          category_id: string | null
+          created_at: string
+          created_by: string
+          household_id: string
+          id: string
+          is_active: boolean
+          updated_at: string
+          wallet_type: string
+        }
+        Insert: {
+          amount_cents: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string
+          household_id: string
+          id?: string
+          is_active?: boolean
+          updated_at?: string
+          wallet_type: string
+        }
+        Update: {
+          amount_cents?: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string
+          household_id?: string
+          id?: string
+          is_active?: boolean
+          updated_at?: string
+          wallet_type?: string
+        }
+        Relationships: []
+      }
+      goals: {
+        Row: {
+          color: string
+          created_at: string
+          created_by: string
+          household_id: string
+          icon: string
+          id: string
+          is_completed: boolean
+          monthly_target_cents: number | null
+          target_amount_cents: number
+          target_date: string | null
+          title: string
+          updated_at: string
+          wallet_type: string
+        }
+        Insert: {
+          color?: string
+          created_at?: string
+          created_by?: string
+          household_id: string
+          icon?: string
+          id?: string
+          is_completed?: boolean
+          monthly_target_cents?: number | null
+          target_amount_cents: number
+          target_date?: string | null
+          title: string
+          updated_at?: string
+          wallet_type?: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          created_by?: string
+          household_id?: string
+          icon?: string
+          id?: string
+          is_completed?: boolean
+          monthly_target_cents?: number | null
+          target_amount_cents?: number
+          target_date?: string | null
+          title?: string
+          updated_at?: string
+          wallet_type?: string
+        }
+        Relationships: []
+      }
+      goal_contributions: {
+        Row: {
+          amount_cents: number
+          created_at: string
+          created_by: string
+          goal_id: string
+          household_id: string
+          id: string
+          note: string
+          occurred_on: string
+          wallet_type: string
+        }
+        Insert: {
+          amount_cents: number
+          created_at?: string
+          created_by?: string
+          goal_id: string
+          household_id: string
+          id?: string
+          note?: string
+          occurred_on?: string
+          wallet_type?: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string
+          created_by?: string
+          goal_id?: string
+          household_id?: string
+          id?: string
+          note?: string
+          occurred_on?: string
+          wallet_type?: string
+        }
+        Relationships: []
+      }
+      recurring_occurrences: {
+        Row: {
+          competence_month: string
+          created_at: string
+          due_on: string
+          household_id: string
+          id: string
+          recurring_item_id: string
+          status: string
+          transaction_id: string | null
+        }
+        Insert: {
+          competence_month: string
+          created_at?: string
+          due_on: string
+          household_id: string
+          id?: string
+          recurring_item_id: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Update: {
+          competence_month?: string
+          created_at?: string
+          due_on?: string
+          household_id?: string
+          id?: string
+          recurring_item_id?: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       account_balances: {
@@ -576,10 +741,14 @@ export type Database = {
           counts_towards_free_cash: boolean | null
           current_balance_cents: number | null
           current_benefit_balance_cents: number | null
+          current_va_balance_cents: number | null
+          current_vr_balance_cents: number | null
           household_id: string | null
           id: string | null
           initial_balance_cents: number | null
           initial_benefit_balance_cents: number | null
+          initial_va_balance_cents: number | null
+          initial_vr_balance_cents: number | null
           is_archived: boolean | null
           name: string | null
           type: string | null
@@ -589,10 +758,14 @@ export type Database = {
           counts_towards_free_cash?: boolean | null
           current_balance_cents?: never
           current_benefit_balance_cents?: never
+          current_va_balance_cents?: never
+          current_vr_balance_cents?: never
           household_id?: string | null
           id?: string | null
           initial_balance_cents?: number | null
           initial_benefit_balance_cents?: number | null
+          initial_va_balance_cents?: number | null
+          initial_vr_balance_cents?: number | null
           is_archived?: boolean | null
           name?: string | null
           type?: string | null
@@ -601,10 +774,14 @@ export type Database = {
           counts_towards_free_cash?: boolean | null
           current_balance_cents?: never
           current_benefit_balance_cents?: never
+          current_va_balance_cents?: never
+          current_vr_balance_cents?: never
           household_id?: string | null
           id?: string | null
           initial_balance_cents?: number | null
           initial_benefit_balance_cents?: number | null
+          initial_va_balance_cents?: number | null
+          initial_vr_balance_cents?: number | null
           is_archived?: boolean | null
           name?: string | null
           type?: string | null
@@ -664,6 +841,14 @@ export type Database = {
         }
         Returns: string
       }
+      materialize_recurring_occurrences: {
+        Args: { p_competence_month: string; p_household_id: string }
+        Returns: number
+      }
+      restore_household_backup: {
+        Args: { p_household_id: string; p_payload: Json }
+        Returns: number
+      }
       ensure_household_setup: {
         Args: { p_household_id: string }
         Returns: string
@@ -684,13 +869,13 @@ export type Database = {
       save_recurring_item: {
         Args: {
           p_amount_cents: number
-          p_category_id: string
+          p_category_id: string | null
           p_description: string
           p_due_day: number
-          p_duration_months: number
+          p_duration_months: number | null
           p_effective_month: string
           p_household_id: string
-          p_item_id: string
+          p_item_id: string | null
           p_kind: string
         }
         Returns: string
@@ -698,17 +883,21 @@ export type Database = {
       save_wallet_recurring_item: {
         Args: {
           p_amount_cents: number
-          p_category_id: string
+          p_category_id: string | null
           p_description: string
           p_due_day: number
-          p_duration_months: number
+          p_duration_months: number | null
           p_effective_month: string
           p_household_id: string
-          p_item_id: string
+          p_item_id: string | null
           p_kind: string
           p_wallet_type: string
         }
         Returns: string
+      }
+      set_recurring_item_paused: {
+        Args: { p_item_id: string; p_paused: boolean }
+        Returns: undefined
       }
       seed_default_categories: {
         Args: { p_household_id: string }

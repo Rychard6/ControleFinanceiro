@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { parseRecurringKind, parseRecurringWalletType } from '@/features/recurring/recurrence'
 import { supabase } from '@/lib/supabase'
+import { getCurrentMonthKey } from '@/utils/date'
 
 export function useRecurringItems() {
   const household = useHousehold()
@@ -12,6 +13,12 @@ export function useRecurringItems() {
     enabled: Boolean(householdId),
     queryFn: async () => {
       if (!householdId) throw new Error('Ambiente não encontrado.')
+
+      const { error: materializeError } = await supabase.rpc('materialize_recurring_occurrences', {
+        p_household_id: householdId,
+        p_competence_month: `${getCurrentMonthKey()}-01`,
+      })
+      if (materializeError) throw materializeError
 
       const { data, error } = await supabase
         .from('recurring_items')

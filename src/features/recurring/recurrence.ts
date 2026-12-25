@@ -1,5 +1,6 @@
 import type { Tables } from '@/types/database'
 import { shiftMonth } from '@/utils/date'
+import { parseWalletType } from '@/features/wallets/wallet'
 import type { WalletType } from '@/features/wallets/wallet'
 
 export type RecurringKind = 'income' | 'expense' | 'emergency_fund'
@@ -18,8 +19,7 @@ export function parseRecurringKind(kind: string): RecurringKind {
 }
 
 export function parseRecurringWalletType(walletType: string): WalletType {
-  if (walletType === 'main' || walletType === 'benefit') return walletType
-  throw new TypeError('O banco retornou uma carteira recorrente inválida.')
+  return parseWalletType(walletType)
 }
 
 export function getRecurringItemEndMonth(item: RecurringItem) {
@@ -38,6 +38,7 @@ export function getRecurringOccurrences(
   monthKey: string,
 ): RecurringOccurrence[] {
   return items.flatMap((item) => {
+    if (item.is_paused) return []
     const startsMonth = item.starts_on.slice(0, 7)
     const lastMonth = getRecurringItemEndMonth(item)
     if (monthKey < startsMonth) return []

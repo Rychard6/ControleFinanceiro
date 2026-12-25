@@ -1,11 +1,16 @@
 import {
   House,
+  CircleUserRound,
+  Goal,
+  Salad,
   LogOut,
   Plus,
   BarChart3,
+  CircleDollarSign,
   CalendarDays,
+  Moon,
   ReceiptText,
-  Settings,
+  Sun,
   Tags,
 } from 'lucide-react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
@@ -14,12 +19,17 @@ import { useAuth } from '@/app/providers/AuthProvider'
 import { useTheme } from '@/app/providers/ThemeProvider'
 import { useHousehold } from '@/features/households/hooks/useHousehold'
 import { TransactionModal } from '@/features/transactions/components/TransactionModal'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { supabase } from '@/lib/supabase'
 import { getTodayLocalDate } from '@/utils/date'
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme()
-  const isDark = theme === 'dark'
+  const isDark =
+    theme === 'dark' ||
+    (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+  const ThemeIcon = isDark ? Sun : Moon
 
   return (
     <button
@@ -28,7 +38,7 @@ function ThemeToggle() {
       onClick={() => setTheme(isDark ? 'light' : 'dark')}
       aria-label={`Ativar tema ${isDark ? 'claro' : 'escuro'}`}
     >
-      <span aria-hidden="true">{isDark ? '☀' : '☾'}</span>
+      <ThemeIcon size={17} aria-hidden="true" />
       <span>{isDark ? 'Tema claro' : 'Tema escuro'}</span>
     </button>
   )
@@ -39,18 +49,20 @@ function NavigationLinks({
 }: {
   compact?: boolean
 }) {
-  const items = compact
-    ? [
-        { to: '/dashboard', label: 'Início', Icon: House, end: true },
-        { to: '/transactions', label: 'Lançamentos', Icon: ReceiptText },
-        { to: '/recurring', label: 'Fixos', Icon: CalendarDays },
-        { to: '/projection', label: 'Projeção', Icon: BarChart3 },
-      ]
+  const items = [
+    { to: '/inicio', label: 'Início', Icon: House, end: true },
+    { to: '/beneficios', label: compact ? 'VA/VR' : 'VA e VR', Icon: Salad },
+    { to: '/lancamentos', label: compact ? 'Lanç.' : 'Lançamentos', Icon: ReceiptText },
+    { to: '/metas', label: 'Metas', Icon: Goal },
+    { to: '/perfil', label: 'Perfil', Icon: CircleUserRound },
+  ]
+  const secondaryItems = compact
+    ? []
     : [
-        { to: '/dashboard', label: 'Início', Icon: House, end: true },
-        { to: '/transactions', label: 'Lançamentos', Icon: ReceiptText },
+        { to: '/mes', label: 'Detalhes do mês', Icon: CircleDollarSign },
+        { to: '/recurring', label: 'Despesas fixas', Icon: CalendarDays },
+        { to: '/projection', label: 'Projeção', Icon: BarChart3 },
         { to: '/categories', label: 'Categorias', Icon: Tags },
-        { to: '/settings', label: 'Configurações', Icon: Settings },
       ]
 
   return (
@@ -67,6 +79,22 @@ function NavigationLinks({
           </NavLink>
         </span>
       ))}
+      {secondaryItems.length > 0 && (
+        <>
+          <span className="nav-section-label">Mais</span>
+          {secondaryItems.map((item) => (
+            <span className="nav-item-slot" key={item.to}>
+              <NavLink
+                to={item.to}
+                className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              >
+                <item.Icon size={18} aria-hidden="true" />
+                <span>{item.label}</span>
+              </NavLink>
+            </span>
+          ))}
+        </>
+      )}
     </nav>
   )
 }
@@ -75,9 +103,47 @@ export function AppLayout() {
   const { user, signOut } = useAuth()
   const household = useHousehold()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [transactionModalOpen, setTransactionModalOpen] = useState(false)
   const [transactionDate, setTransactionDate] = useState(getTodayLocalDate)
   const canCreateTransactions = household.permissions.canCreateTransactions
+  const householdId = household.data?.household.id
+
+  useEffect(() => {
+    if (!householdId) return
+    const tables = [
+      'accounts',
+      'categories',
+      'transactions',
+      'recurring_items',
+      'recurring_occurrences',
+      'spending_limits',
+      'goals',
+      'goal_contributions',
+    ] as const
+    const channel = supabase.channel(`household-sync:${householdId}`)
+    for (const table of tables) {
+      channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table, filter: `household_id=eq.${householdId}` },
+        () => {
+          void Promise.all([
+            queryClient.invalidateQueries({ queryKey: ['transactions', householdId] }),
+            queryClient.invalidateQueries({ queryKey: ['account-balances', householdId] }),
+            queryClient.invalidateQueries({ queryKey: ['recurring-items', householdId] }),
+            queryClient.invalidateQueries({ queryKey: ['categories', householdId] }),
+            queryClient.invalidateQueries({ queryKey: ['spending-limits', householdId] }),
+            queryClient.invalidateQueries({ queryKey: ['goals', householdId] }),
+            queryClient.invalidateQueries({ queryKey: ['goal-contributions', householdId] }),
+          ])
+        },
+      )
+    }
+    channel.subscribe()
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [householdId, queryClient])
 
   const handleSignOut = async () => {
     try {
@@ -97,7 +163,7 @@ export function AppLayout() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <NavLink className="sidebar-brand" to="/dashboard">
+        <NavLink className="sidebar-brand" to="/inicio">
           <span className="brand-mark" aria-hidden="true">
             $
           </span>
@@ -126,7 +192,7 @@ export function AppLayout() {
 
       <div className="app-content">
         <header className="mobile-header">
-          <NavLink className="sidebar-brand" to="/dashboard">
+          <NavLink className="sidebar-brand" to="/inicio">
             <span className="brand-mark" aria-hidden="true">
               $
             </span>
