@@ -161,6 +161,129 @@ export type Database = {
           },
         ]
       }
+      goal_contributions: {
+        Row: {
+          amount_cents: number
+          created_at: string
+          created_by: string
+          goal_id: string
+          household_id: string
+          id: string
+          note: string
+          occurred_on: string
+          wallet_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          created_at?: string
+          created_by?: string
+          goal_id: string
+          household_id: string
+          id?: string
+          note?: string
+          occurred_on?: string
+          wallet_type?: string
+        }
+        Update: {
+          amount_cents?: number
+          created_at?: string
+          created_by?: string
+          goal_id?: string
+          household_id?: string
+          id?: string
+          note?: string
+          occurred_on?: string
+          wallet_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goal_contributions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goal_contributions_goal_household_fkey"
+            columns: ["goal_id", "household_id"]
+            isOneToOne: false
+            referencedRelation: "goals"
+            referencedColumns: ["id", "household_id"]
+          },
+          {
+            foreignKeyName: "goal_contributions_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      goals: {
+        Row: {
+          color: string
+          created_at: string
+          created_by: string
+          household_id: string
+          icon: string
+          id: string
+          is_completed: boolean
+          monthly_target_cents: number | null
+          target_amount_cents: number
+          target_date: string | null
+          title: string
+          updated_at: string
+          wallet_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          color?: string
+          created_at?: string
+          created_by?: string
+          household_id: string
+          icon?: string
+          id?: string
+          is_completed?: boolean
+          monthly_target_cents?: number | null
+          target_amount_cents: number
+          target_date?: string | null
+          title: string
+          updated_at?: string
+          wallet_type?: string
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          created_by?: string
+          household_id?: string
+          icon?: string
+          id?: string
+          is_completed?: boolean
+          monthly_target_cents?: number | null
+          target_amount_cents?: number
+          target_date?: string | null
+          title?: string
+          updated_at?: string
+          wallet_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goals_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "goals_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       household_invites: {
         Row: {
           accepted_at: string | null
@@ -345,8 +468,8 @@ export type Database = {
           ends_on: string | null
           household_id: string
           id: string
-          kind: string
           is_paused: boolean
+          kind: string
           series_id: string
           starts_on: string
           updated_at: string
@@ -364,8 +487,8 @@ export type Database = {
           ends_on?: string | null
           household_id: string
           id?: string
-          kind: string
           is_paused?: boolean
+          kind: string
           series_id?: string
           starts_on: string
           updated_at?: string
@@ -382,8 +505,8 @@ export type Database = {
           ends_on?: string | null
           household_id?: string
           id?: string
-          kind?: string
           is_paused?: boolean
+          kind?: string
           series_id?: string
           starts_on?: string
           updated_at?: string
@@ -406,6 +529,121 @@ export type Database = {
           },
           {
             foreignKeyName: "recurring_items_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recurring_occurrences: {
+        Row: {
+          competence_month: string
+          created_at: string
+          due_on: string
+          household_id: string
+          id: string
+          recurring_item_id: string
+          status: string
+          transaction_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          competence_month: string
+          created_at?: string
+          due_on: string
+          household_id: string
+          id?: string
+          recurring_item_id: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Update: {
+          competence_month?: string
+          created_at?: string
+          due_on?: string
+          household_id?: string
+          id?: string
+          recurring_item_id?: string
+          status?: string
+          transaction_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recurring_occurrences_household_id_fkey"
+            columns: ["household_id"]
+            isOneToOne: false
+            referencedRelation: "households"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_occurrences_recurring_item_id_fkey"
+            columns: ["recurring_item_id"]
+            isOneToOne: false
+            referencedRelation: "recurring_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recurring_occurrences_transaction_id_fkey"
+            columns: ["transaction_id"]
+            isOneToOne: true
+            referencedRelation: "transactions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      spending_limits: {
+        Row: {
+          amount_cents: number
+          category_id: string | null
+          created_at: string
+          created_by: string
+          household_id: string
+          id: string
+          is_active: boolean
+          updated_at: string
+          wallet_type: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_cents: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string
+          household_id: string
+          id?: string
+          is_active?: boolean
+          updated_at?: string
+          wallet_type: string
+        }
+        Update: {
+          amount_cents?: number
+          category_id?: string | null
+          created_at?: string
+          created_by?: string
+          household_id?: string
+          id?: string
+          is_active?: boolean
+          updated_at?: string
+          wallet_type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "spending_limits_category_household_fkey"
+            columns: ["category_id", "household_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id", "household_id"]
+          },
+          {
+            foreignKeyName: "spending_limits_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "spending_limits_household_id_fkey"
             columns: ["household_id"]
             isOneToOne: false
             referencedRelation: "households"
@@ -581,159 +819,6 @@ export type Database = {
           },
         ]
       }
-      spending_limits: {
-        Row: {
-          amount_cents: number
-          category_id: string | null
-          created_at: string
-          created_by: string
-          household_id: string
-          id: string
-          is_active: boolean
-          updated_at: string
-          wallet_type: string
-        }
-        Insert: {
-          amount_cents: number
-          category_id?: string | null
-          created_at?: string
-          created_by?: string
-          household_id: string
-          id?: string
-          is_active?: boolean
-          updated_at?: string
-          wallet_type: string
-        }
-        Update: {
-          amount_cents?: number
-          category_id?: string | null
-          created_at?: string
-          created_by?: string
-          household_id?: string
-          id?: string
-          is_active?: boolean
-          updated_at?: string
-          wallet_type?: string
-        }
-        Relationships: []
-      }
-      goals: {
-        Row: {
-          color: string
-          created_at: string
-          created_by: string
-          household_id: string
-          icon: string
-          id: string
-          is_completed: boolean
-          monthly_target_cents: number | null
-          target_amount_cents: number
-          target_date: string | null
-          title: string
-          updated_at: string
-          wallet_type: string
-        }
-        Insert: {
-          color?: string
-          created_at?: string
-          created_by?: string
-          household_id: string
-          icon?: string
-          id?: string
-          is_completed?: boolean
-          monthly_target_cents?: number | null
-          target_amount_cents: number
-          target_date?: string | null
-          title: string
-          updated_at?: string
-          wallet_type?: string
-        }
-        Update: {
-          color?: string
-          created_at?: string
-          created_by?: string
-          household_id?: string
-          icon?: string
-          id?: string
-          is_completed?: boolean
-          monthly_target_cents?: number | null
-          target_amount_cents?: number
-          target_date?: string | null
-          title?: string
-          updated_at?: string
-          wallet_type?: string
-        }
-        Relationships: []
-      }
-      goal_contributions: {
-        Row: {
-          amount_cents: number
-          created_at: string
-          created_by: string
-          goal_id: string
-          household_id: string
-          id: string
-          note: string
-          occurred_on: string
-          wallet_type: string
-        }
-        Insert: {
-          amount_cents: number
-          created_at?: string
-          created_by?: string
-          goal_id: string
-          household_id: string
-          id?: string
-          note?: string
-          occurred_on?: string
-          wallet_type?: string
-        }
-        Update: {
-          amount_cents?: number
-          created_at?: string
-          created_by?: string
-          goal_id?: string
-          household_id?: string
-          id?: string
-          note?: string
-          occurred_on?: string
-          wallet_type?: string
-        }
-        Relationships: []
-      }
-      recurring_occurrences: {
-        Row: {
-          competence_month: string
-          created_at: string
-          due_on: string
-          household_id: string
-          id: string
-          recurring_item_id: string
-          status: string
-          transaction_id: string | null
-        }
-        Insert: {
-          competence_month: string
-          created_at?: string
-          due_on: string
-          household_id: string
-          id?: string
-          recurring_item_id: string
-          status?: string
-          transaction_id?: string | null
-        }
-        Update: {
-          competence_month?: string
-          created_at?: string
-          due_on?: string
-          household_id?: string
-          id?: string
-          recurring_item_id?: string
-          status?: string
-          transaction_id?: string | null
-        }
-        Relationships: []
-      }
     }
     Views: {
       account_balances: {
@@ -822,6 +907,25 @@ export type Database = {
         }
         Returns: string
       }
+      create_transaction_with_wallet: {
+        Args: {
+          p_account_id: string
+          p_amount_cents: number
+          p_category_id: string
+          p_description: string
+          p_destination_account_id: string
+          p_household_id: string
+          p_idempotency_key: string
+          p_occurred_on: string
+          p_ownership_type: string
+          p_paid_by: string
+          p_splits: Json
+          p_status: string
+          p_type: string
+          p_wallet_type: string
+        }
+        Returns: string
+      }
       create_wallet_transaction: {
         Args: {
           p_account_id: string
@@ -841,14 +945,6 @@ export type Database = {
         }
         Returns: string
       }
-      materialize_recurring_occurrences: {
-        Args: { p_competence_month: string; p_household_id: string }
-        Returns: number
-      }
-      restore_household_backup: {
-        Args: { p_household_id: string; p_payload: Json }
-        Returns: number
-      }
       ensure_household_setup: {
         Args: { p_household_id: string }
         Returns: string
@@ -861,6 +957,14 @@ export type Database = {
       is_household_member: {
         Args: { p_household_id: string }
         Returns: boolean
+      }
+      materialize_recurring_occurrences: {
+        Args: { p_competence_month: string; p_household_id: string }
+        Returns: number
+      }
+      restore_household_backup: {
+        Args: { p_household_id: string; p_payload: Json }
+        Returns: number
       }
       revoke_household_invite: {
         Args: { p_invite_id: string }
@@ -895,12 +999,12 @@ export type Database = {
         }
         Returns: string
       }
-      set_recurring_item_paused: {
-        Args: { p_item_id: string; p_paused: boolean }
-        Returns: undefined
-      }
       seed_default_categories: {
         Args: { p_household_id: string }
+        Returns: undefined
+      }
+      set_recurring_item_paused: {
+        Args: { p_item_id: string; p_paused: boolean }
         Returns: undefined
       }
       shares_household_with: {
